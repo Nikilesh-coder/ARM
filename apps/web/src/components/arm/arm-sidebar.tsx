@@ -140,7 +140,7 @@ export function ArmSidebar({
               Guided Report
             </span>
             <span className="text-[9px] font-mono uppercase bg-blue-200/60 dark:bg-blue-900/80 px-1 py-0.5 rounded">
-              8 Steps
+              DOCX
             </span>
           </button>
         )}

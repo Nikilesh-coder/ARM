@@ -12,6 +12,8 @@ from pydantic import BaseModel, Field
 
 from apps.api.core.auth import get_current_user_optional
 from apps.api.core.database import db_manager
+from apps.api.core.report_access import check_report_access, check_template_access, new_report_id
+from apps.api.core.config import settings
 from apps.api.core.logging import get_logger
 from apps.api.services.replacement_engine_service import replacement_engine_service, _REPLACEMENT_JOBS
 from apps.api.services.master_template_service import master_template_service, MASTER_TEMPLATE_ID
@@ -101,6 +103,8 @@ def analyze_pdf_template(payload: PdfAnalysisRequest):
     Analyzes whether a college PDF template contains editable text/layout information
     suitable for reliable in-place replacement without breaking visual integrity.
     """
+    if settings.environment not in {"development", "test"}:
+        raise HTTPException(400, "Use the template upload workflow.")
     if not os.path.exists(payload.pdf_path):
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
@@ -125,8 +129,16 @@ def execute_replacement(
     7. Generates completed report.
     8. Validates output and provides preview & download.
     """
+    data = payload.project_data or {}
+    project_id = payload.project_id or data.get("id") or data.get("project_id")
+    project = {}
+    if user and project_id:
+        from apps.api.routers.projects import _verify_project_ownership
+        project = _verify_project_ownership(project_id, user)
+    check_template_access(payload.template_id or data.get("template_id") or project.get("template_id"), user)
     try:
         result = replacement_engine_service.execute_replacement(
+            job_id=new_report_id(user) if user else None,
             project_id=payload.project_id,
             template_id=payload.template_id,
             custom_content=payload.custom_content,
@@ -148,11 +160,12 @@ def execute_replacement(
 @router.get("/status/{job_id}")
 @router.get("/jobs/{job_id}")
 @router.get("/jobs/{job_id}/status")
-def get_replacement_status(job_id: str):
+def get_replacement_status(job_id: str, user=Depends(get_current_user_optional)):
     """
     Polls real-time progression through the 7 states:
     QUEUED -> ANALYZING -> GENERATING -> REPLACING -> VALIDATING -> COMPLETED / FAILED
     """
+    check_report_access(job_id, user)
     job = replacement_engine_service.get_job_status(job_id)
     if not job:
         raise HTTPException(
@@ -166,8 +179,10 @@ def get_replacement_status(job_id: str):
 @router.get("/jobs/{job_id}/download")
 def download_report_file(
     job_id: str,
+    user=Depends(get_current_user_optional),
     format: str = Query("docx", description="File format to download: 'docx' or 'pdf'")
 ):
+    check_report_access(job_id, user)
     fmt = format.lower()
     if fmt == "pdf":
         raise HTTPException(
@@ -221,12 +236,13 @@ class RegenerateReportRequest(BaseModel):
 
 
 @router.post("/regenerate-section")
-def regenerate_section(payload: RegenerateSectionRequest):
+def regenerate_section(payload: RegenerateSectionRequest, user=Depends(get_current_user_optional)):
     """
     Regenerates a single targeted section in-place:
     Synthesizes updated technical prose matching template constraints,
     re-runs OpenXML template insertion, and updates preview HTML and PDF.
     """
+    check_report_access(payload.job_id, user)
     try:
         return replacement_engine_service.regenerate_section(
             job_id=payload.job_id,
@@ -244,11 +260,14 @@ def regenerate_section(payload: RegenerateSectionRequest):
 
 
 @router.post("/replace-image")
-def replace_image(payload: ReplaceImageRequest):
+def replace_image(payload: ReplaceImageRequest, user=Depends(get_current_user_optional)):
     """
     Replaces a specific template image slot (image_1, image_2, etc.) in-place
     and updates document preview and PDF artifacts.
     """
+    check_report_access(payload.job_id, user)
+    if payload.asset_path and settings.environment not in {"development", "test"}:
+        raise HTTPException(400, "Upload image data instead of specifying a server path.")
     try:
         return replacement_engine_service.replace_image(
             job_id=payload.job_id,
@@ -268,11 +287,12 @@ def replace_image(payload: ReplaceImageRequest):
 
 
 @router.post("/approve/{job_id}")
-def approve_report(job_id: str):
+def approve_report(job_id: str, user=Depends(get_current_user_optional)):
     """
     Approves the generated report:
     Persists student approval status, locks submission state, and synchronizes DB.
     """
+    check_report_access(job_id, user)
     try:
         return replacement_engine_service.approve_report(job_id)
     except ValueError as e:
@@ -286,10 +306,11 @@ def approve_report(job_id: str):
 
 
 @router.post("/regenerate/{job_id}")
-def regenerate_full_report(job_id: str, payload: Optional[RegenerateReportRequest] = None):
+def regenerate_full_report(job_id: str, payload: Optional[RegenerateReportRequest] = None, user=Depends(get_current_user_optional)):
     """
     Performs a fresh, complete regeneration of the report in-place for an existing job.
     """
+    check_report_access(job_id, user)
     try:
         instructions = payload.user_instructions if payload else None
         return replacement_engine_service.regenerate_full_report(job_id, instructions)
@@ -304,8 +325,9 @@ def regenerate_full_report(job_id: str, payload: Optional[RegenerateReportReques
 
 
 @router.get("/preview/{job_id}")
-def preview_report(job_id: str):
+def preview_report(job_id: str, user=Depends(get_current_user_optional)):
     """Returns the preview HTML, document stats, approval status, and action URLs for immediate rendering."""
+    check_report_access(job_id, user)
     job = replacement_engine_service.get_job_status(job_id)
     if not job:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Job not found.")

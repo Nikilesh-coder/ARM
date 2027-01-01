@@ -3,6 +3,7 @@ ReportForge AI - Health Router
 Provides detailed subsystem readiness status.
 """
 
+import os
 from fastapi import APIRouter
 from datetime import datetime, timezone
 from apps.api.core.config import settings
@@ -22,6 +23,8 @@ def detailed_health_check():
     return {
         "status": "healthy",
         "service": "reportforge-api",
+        "revision": os.getenv("RENDER_GIT_COMMIT", "local")[:12],
+        "guided_drafts": True,
         "environment": settings.environment,
         "timestamp": datetime.now(timezone.utc).isoformat(),
         "subsystems": {
@@ -32,7 +35,7 @@ def detailed_health_check():
             },
             "ai": {
                 "provider": ai.__class__.__name__,
-                "configured": ai.is_configured()
+                "configured": ai.is_configured() and ai.__class__.__name__ != "MockAIProvider"
             }
         }
     }

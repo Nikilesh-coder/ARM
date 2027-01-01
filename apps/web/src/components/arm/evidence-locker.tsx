@@ -1,5 +1,7 @@
 "use client";
 
+import { downloadWorkspaceFile } from "@/lib/api-client";
+
 import React, { useState, useEffect, useRef } from "react";
 import {
   FolderArchive,
@@ -333,7 +335,7 @@ export function EvidenceLocker({ projectId, onEvidenceChange }: EvidenceLockerPr
 
                     <div className="flex items-center gap-1">
                       <a
-                        href={apiClient.getEvidenceDownloadUrl(projectId, item.id)}
+                        onClick={downloadWorkspaceFile} href={apiClient.getEvidenceDownloadUrl(projectId, item.id)}
                         download={item.file_name}
                         target="_blank"
                         rel="noreferrer"

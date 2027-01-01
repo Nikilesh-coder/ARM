@@ -468,6 +468,16 @@ class ReplacementEngineService:
             or "Engineering and system methodology research study."
         )
 
+        context = [description]
+        for key in ("problem_statement", "proposed_solution", "tech_stack", "actual_outcome"):
+            value = proj_info.get(key)
+            if value and value != description:
+                context.append(f"{key.replace('_', ' ').title()}: {value}")
+        description = "\n".join(context)
+        facts = {key: proj_info.get(key) for key in ("student_name", "roll_number", "department", "guide_name")}
+        facts["observations"] = proj_info.get("actual_outcome")
+        facts["sources"] = proj_info.get("sources") or []
+
         # Check if caller wants a full academic report generation vs targeted field substitution
         is_targeted_only = (allowed_replace_fields is not None) and not any(
             sec in allowed_replace_fields for sec in ("introduction", "methodology", "objectives", "objectives_1", "results", "conclusion", "abstract")
@@ -594,7 +604,7 @@ class ReplacementEngineService:
 
             ai_input = AIReportAgentInputDTO(
                 project_title=clean_proj_title,
-                project_description=description,
+                project_description=description, **facts,
                 user_instructions=ai_instructions,
                 template_id=template_id or MASTER_TEMPLATE_ID,
                 template_fields=field_specs,
@@ -604,13 +614,16 @@ class ReplacementEngineService:
             try:
                 ai_output = ai_report_agent_service.generate_report_content(ai_input)
                 generated = ai_output.content
+                job_record["model_used"] = ai_output.model_used
+                job_record["warnings"].extend(ai_output.validation.warnings)
                 logger.info(f"[{job_id}] AI Report Agent synthesized {len(generated)} structured fields for custom template.")
             except Exception as e:
-                logger.warning(f"[{job_id}] AI Report Agent generation error: {e}")
+                raise RuntimeError("Unable to draft this template.") from e
 
             # 3. Intelligent Content-Fitting Loop: Check overflow/underflow and adjust in-place
             fitted_generated, fit_audit = content_fitting_service.fit_and_adjust_content(
                 generated_content=generated,
+                allow_padding=False,
                 section_budgets=section_budgets,
                 project_title=clean_proj_title,
                 is_presentation=is_presentation,
@@ -667,16 +680,18 @@ class ReplacementEngineService:
             try:
                 ai_input = AIReportAgentInputDTO(
                     project_title=clean_proj_title,
-                    project_description=description,
+                    project_description=description, **facts,
                     user_instructions=master_instructions or None,
                     template_id=template_id or MASTER_TEMPLATE_ID,
                     project_id=project_id,
                 )
                 ai_output = ai_report_agent_service.generate_report_content(ai_input)
                 generated = ai_output.content
+                job_record["model_used"] = ai_output.model_used
+                job_record["warnings"].extend(ai_output.validation.warnings)
                 logger.info(f"[{job_id}] AI Report Agent synthesized {len(generated)} structured fields.")
             except Exception as e:
-                logger.warning(f"[{job_id}] AI Report Agent fallback: {e}")
+                raise RuntimeError("Unable to draft this template.") from e
 
             base_data = master_template_service.build_replacement_dataset(proj_info)
             structured_content = {**base_data, **generated, **clean_project_data, **structured_content}
@@ -695,6 +710,7 @@ class ReplacementEngineService:
             )
             fitted_master_content, master_fit_audit = content_fitting_service.fit_and_adjust_content(
                 generated_content=structured_content,
+                allow_padding=False,
                 section_budgets=master_budgets,
                 project_title=clean_proj_title,
                 is_presentation=False,
@@ -1090,7 +1106,7 @@ class ReplacementEngineService:
             job_record["fields_replaced"] = replacement_result.fields_replaced
             job_record["images_replaced"] = replacement_result.images_replaced
             job_record["audit"] = [a.model_dump() for a in replacement_result.audit]
-            job_record["warnings"] = replacement_result.warnings
+            job_record["warnings"].extend(replacement_result.warnings or [])
             job_record["errors"] = [e.model_dump() for e in replacement_result.errors]
 
             if not replacement_result.success:

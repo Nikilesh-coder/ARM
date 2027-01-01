@@ -612,6 +612,7 @@ class ContentFittingService:
         section_budgets: Dict[str, Dict[str, Any]],
         project_title: str,
         is_presentation: bool = False,
+        allow_padding: bool = True,
     ) -> Tuple[Dict[str, Any], Dict[str, Any]]:
         """
         Validates the generated matter against section capacity budgets using the iterative fit process:
@@ -712,6 +713,8 @@ class ContentFittingService:
             if base_key == "project_title":
                 continue
 
+            if not allow_padding and base_key in {"results", "references"}:
+                continue
             val = fitted.get(base_key)
             if val is None:
                 continue
@@ -751,7 +754,7 @@ class ContentFittingService:
                             if len(item_str) > max_c:
                                 item_str = item_str[:max_c].rsplit(" ", 1)[0].rstrip(".,;:") + "."
                         audit_report["overflow_adjusted"].append(f"{base_key}_item")
-                    elif len(words) < min_w and not is_presentation and b.get("area_category") in ("large", "medium"):
+                    elif allow_padding and len(words) < min_w and not is_presentation and b.get("area_category") in ("large", "medium"):
                         item_str = f"{item_str.rstrip('.')} ensuring robust operational accuracy for {clean_title}."
                         audit_report["underflow_adjusted"].append(f"{base_key}_item")
                     else:
@@ -760,7 +763,7 @@ class ContentFittingService:
                     adjusted_list.append(item_str)
 
                 # Ensure exact count matches template slots
-                if not is_presentation:
+                if allow_padding and not is_presentation:
                     while len(adjusted_list) < target_count:
                         missing_idx = len(adjusted_list) + 1
                         adjusted_list.append(f"Technical specification {missing_idx} for {clean_title}.")
@@ -796,7 +799,7 @@ class ContentFittingService:
                     audit_report["overflow_adjusted"].append(base_key)
 
                 # Underflow adjustment: Extend with topic-relevant technical content when space is large/medium
-                elif len(words) < min_w and not is_presentation and b.get("area_category") in ("large", "medium"):
+                elif allow_padding and len(words) < min_w and not is_presentation and b.get("area_category") in ("large", "medium"):
                     needed_words = max(30, target_w - len(words))
                     topic_extension = cls.synthesize_topic_extension(
                         project_title=clean_title,

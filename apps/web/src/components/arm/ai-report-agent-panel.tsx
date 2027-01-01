@@ -1,5 +1,7 @@
 "use client";
 
+import { downloadWorkspaceFile } from "@/lib/api-client";
+
 import React, { useState } from "react";
 import {
   Sparkles,
@@ -333,7 +335,7 @@ export function AiReportAgentPanel({
 
             <div className="flex flex-wrap items-center gap-2.5">
               <a
-                href={apiClient.getReplacementDownloadUrl(replacementResult.job_id, "docx")}
+                onClick={downloadWorkspaceFile} href={apiClient.getReplacementDownloadUrl(replacementResult.job_id, "docx")}
                 download
                 className="px-4 py-2 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-semibold shadow-sm flex items-center gap-1.5 transition-all cursor-pointer"
               >

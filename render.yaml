@@ -30,7 +30,7 @@ services:
       - key: DEFAULT_AI_PROVIDER
         value: "gemini"
       - key: DEFAULT_AI_MODEL
-        value: "gemini-2.5-flash"
+        value: "gemini-3.5-flash"
       - key: DEFAULT_IMAGE_PROVIDER
         value: "xkiro"
       - key: XKIRO_MODEL

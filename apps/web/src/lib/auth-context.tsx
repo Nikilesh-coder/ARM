@@ -27,6 +27,13 @@ const AuthContext = createContext<AuthContextType>({
   refreshSession: async () => null,
 });
 
+function clearWorkspace() {
+  for (const key of ["user_name", "user_email", "user_id", "active_project", "active_report",
+    "active_template_design", "selected_template_id", "user_institution", "user_department"]) {
+    localStorage.removeItem("arm_" + key);
+  }
+}
+
 function resolveUserName(user: User | null): string {
   if (!user) return "";
   const metaName = user.user_metadata?.full_name || user.user_metadata?.name;
@@ -58,6 +65,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     setUser(currentUser);
 
     if (currentUser) {
+      if (localStorage.getItem("arm_user_id") !== currentUser.id) clearWorkspace();
       const name = resolveUserName(currentUser);
       const email = currentUser.email || "";
       setUserName(name);
@@ -123,10 +131,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         setUserName("");
         setUserEmail("");
         if (typeof window !== "undefined") {
-          localStorage.removeItem("arm_user_name");
-          localStorage.removeItem("arm_user_email");
-          localStorage.removeItem("arm_user_id");
-          localStorage.removeItem("arm_active_project");
+          clearWorkspace();
         }
         setIsLoading(false);
       }
@@ -150,10 +155,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       setUserName("");
       setUserEmail("");
       if (typeof window !== "undefined") {
-        localStorage.removeItem("arm_user_name");
-        localStorage.removeItem("arm_user_email");
-        localStorage.removeItem("arm_user_id");
-        localStorage.removeItem("arm_active_project");
+        clearWorkspace();
       }
       setIsLoading(false);
       router.replace("/login");

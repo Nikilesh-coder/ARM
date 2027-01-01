@@ -6,38 +6,13 @@ import { Badge } from "@/components/ui/badge";
 
 export default function FAQPage() {
   const faqs = [
-    {
-      q: "What is ARM?",
-      a: "ARM is an AI-powered academic documentation assistant designed specifically for engineering and college students. It solves the formatting struggle by combining LLM-driven content synthesis with a deterministic OpenXML formatting engine that enforces your institution's exact Word layout requirements.",
-    },
-    {
-      q: "How does ARM create reports?",
-      a: "The generation pipeline follows a strict separation of concerns: you define your project parameters, upload your college's .docx template, and attach authentic evidence (code, diagrams, datasets). ARM's AI drafts the narrative content while our deterministic document engine compiles the final file, ensuring line spacing, margins, Roman/Arabic page numbers, and headings are strictly followed.",
-    },
-    {
-      q: "Can ARM follow my college template?",
-      a: "Yes. You can upload any standard Word (.docx) guidelines document provided by your department. ARM analyzes the XML stylesheet definitions—identifying primary font faces (e.g. Times New Roman), font sizes for Title, H1, H2, body paragraphs, and explicit margin measurements.",
-    },
-    {
-      q: "What files can I upload?",
-      a: "ARM supports Word templates (.docx, .doc), academic papers and research reports (.pdf), system architecture diagrams and screenshots (.png, .jpg, .webp), benchmark tables and datasets (.csv, .json), and source code repositories (.py, .ts, .zip).",
-    },
-    {
-      q: "Can I create weekly reports?",
-      a: "Yes. ARM has a dedicated Weekly Reports module that tracks your project milestones week by week, recording hours worked, completed tasks, upcoming blockers, and faculty supervisor approval blocks.",
-    },
-    {
-      q: "Can I download PDF and DOCX?",
-      a: "Yes. Final reports are exported natively as Microsoft Word (.docx) documents so you retain full editing capabilities in desktop word processors. PDF export options are available for formal submission.",
-    },
-    {
-      q: "Does ARM verify generated content?",
-      a: "Before compilation, ARM runs structural validation checks: ensuring all mandatory sections are present, word budgets conform to guidelines, headings maintain hierarchical order, and citation references are numbered sequentially.",
-    },
-    {
-      q: "Can I edit my report before downloading?",
-      a: "Yes. The Document Preview console allows you to inspect each section, examine word counts, review citation mappings, and make adjustments before downloading the final document.",
-    },
+    { q: "What is ARM?", a: "ARM helps students organize project notes into an editable academic report. You are responsible for checking the draft and following your institution’s rules on AI use." },
+    { q: "Do I need a template?", a: "No. Start a guided report with a title and a problem statement. Add your method, tools, observations and references to make it specific to your work." },
+    { q: "How do I use a college template?", a: "Attach a single Word .docx template in the workspace, then describe your project. Check the final layout, names and figures in Word. Formats vary between colleges." },
+    { q: "Does ARM verify my references?", a: "Guided reports copy the references you provide. Check each citation against its original source. Missing results and references are marked for you to complete." },
+    { q: "What happens if AI drafting is unavailable?", a: "ARM can prepare a starter outline. The draft card will tell you when this happens. Complete the open sections before submitting." },
+    { q: "Can I download a PDF?", a: "ARM exports editable DOCX files. Once you have checked the document, use your word processor to export a PDF." },
+    { q: "What does ARM cost?", a: "Student drafts are free. Departments can request a quote on the pricing page for help setting up a college template." },
   ];
 
   return (

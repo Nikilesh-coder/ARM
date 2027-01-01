@@ -15,7 +15,7 @@ export function PublicFooter() {
               <span className="font-semibold text-zinc-900 dark:text-white tracking-tight">ARM</span>
             </div>
             <p className="text-zinc-600 dark:text-zinc-500 max-w-sm leading-relaxed text-xs">
-              AI Academic Report Assistant. Designed to follow your college format. Generate university-compliant project reports, seminar documentation, and weekly diaries from your genuine evidence.
+              Draft academic reports from your project notes. Check your sources and review the Word document before submission.
             </p>
             <div className="pt-2 text-[11px] text-zinc-500 dark:text-zinc-600 font-mono">
               Deterministic OpenXML Document Engine

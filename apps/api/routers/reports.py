@@ -15,9 +15,11 @@ from typing import Dict, Any, Optional, List
 from datetime import datetime, timezone
 from fastapi import APIRouter, HTTPException, Request, Depends
 from fastapi.responses import FileResponse
-from pydantic import BaseModel
+from pydantic import BaseModel, Field, StringConstraints
+from typing import Annotated
 
 from apps.api.core.database import db_manager
+from apps.api.core.report_access import check_report_access, check_template_access, new_report_id
 from apps.api.core.auth import get_current_user_optional
 from apps.api.schemas.report import ReportPlanRequestDTO, ReportPlanResponseDTO, SectionPlanDTO
 from apps.api.services.document.generator import create_full_academic_report
@@ -115,6 +117,31 @@ class GenerateReportRequest(BaseModel):
     project_id: Optional[str] = None
 
 
+Brief = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=6000)]
+Label = Annotated[str, StringConstraints(strip_whitespace=True, max_length=200)]
+
+
+class GuidedRequest(BaseModel):
+    title: Annotated[str, StringConstraints(strip_whitespace=True, min_length=3, max_length=200)]
+    problem_statement: Brief
+    proposed_solution: Optional[Brief] = None
+    tech_stack: Optional[Label] = None
+    observations: Optional[Brief] = None
+    sources: List[Brief] = Field(default_factory=list, max_length=30)
+    student_name: Optional[Label] = None
+    institution: Optional[Label] = None
+    department: Optional[Label] = None
+    roll_no: Optional[Label] = None
+    guide_name: Optional[Label] = None
+    project_type: Optional[Label] = None
+
+
+@router.post("/guided")
+def guided_report(req: GuidedRequest, request: Request, user=Depends(get_current_user_optional)):
+    from apps.api.services.guided_draft import create_guided_draft
+    return create_guided_draft(req, new_report_id(user), user, str(request.base_url).rstrip("/"))
+
+
 @router.post("/generate")
 def generate_full_report(
     req: GenerateReportRequest,
@@ -145,7 +172,7 @@ def generate_full_report(
 
         from apps.api.services.report_file_storage_service import report_file_storage_service
 
-        report_id = f"rep_{uuid.uuid4().hex[:10]}"
+        report_id = new_report_id(user)
         final_docx_path = str(report_file_storage_service.get_canonical_path(report_id, "docx"))
         final_pdf_path = None
 
@@ -154,14 +181,11 @@ def generate_full_report(
         # --------------------------------------------------------------------------
         proj = None
         if req.project_id:
-            proj = _PROJECTS_STORE.get(req.project_id)
-            if not proj and db_manager.client:
-                try:
-                    p_res = db_manager.client.table("projects").select("*").eq("id", req.project_id).execute()
-                    if p_res.data:
-                        proj = p_res.data[0]
-                except Exception:
-                    pass
+            from apps.api.routers.projects import _verify_project_ownership
+            if user:
+                proj = _verify_project_ownership(req.project_id, user)
+            else:
+                proj = _PROJECTS_STORE.get(req.project_id)
 
         # [2] Project loaded
         current_stage = "Project loaded"
@@ -194,6 +218,7 @@ def generate_full_report(
             effective_template_id = proj.get("template_id")
             logger.info(f"[REPORT-GEN] Resolved template_id='{effective_template_id}' from project '{req.project_id}'")
 
+        check_template_access(effective_template_id, user)
         source_template_path, resolved_template_id = resolve_selected_template_path(effective_template_id)
 
         # DIAGNOSTIC LOGGING: Verify template_id and resolved file for report generation
@@ -279,6 +304,7 @@ def generate_full_report(
                     "template_id": resolved_template_id,
                     "title": clean_title,
                     "zero_change": True,
+                    "user_id": user["id"] if user else None,
                 }
             )
             final_docx_path = str(saved_canonical_path)
@@ -428,6 +454,7 @@ def generate_full_report(
             "institution": req.institution or (proj.get("institution") if proj else None),
             "academic_year": (proj.get("academic_year") if proj else None) or "2026-2027",
             "problem_statement": problem_stmt,
+            "tech_stack": req.tech_stack or (proj or {}).get("tech_stack"),
             "proposed_solution": req.proposed_solution or (proj.get("proposed_solution") if proj else None) or f"Framework and implementation details for {clean_title}.",
             "template_id": resolved_template_id,
         }
@@ -579,12 +606,15 @@ def generate_full_report(
             "pdf_download_url": None,
             "preview_sections": preview_sections,
             "status": report_status,
+            "model_used": job_result.get("model_used"),
             "state": "COMPLETED_WITH_WARNINGS" if report_status == "completed_with_warnings" else "COMPLETED",
             "fields_replaced": job_result.get("fields_replaced", 0),
             "images_replaced": images_replaced,
             "warnings": report_warnings,
             "warning_message": "; ".join(report_warnings) if report_warnings else None,
         }
+    except HTTPException:
+        raise
     except Exception as e:
         logger.error(f"FAILED AT STAGE: [{current_stage}] - Error: {e}")
         print(f"\nFAILED AT STAGE: [{current_stage}] - Error: {e}\n")
@@ -595,7 +625,7 @@ def generate_full_report(
 
 
 @router.get("/{report_id}/download")
-def download_generated_report(report_id: str):
+def download_generated_report(report_id: str, user=Depends(get_current_user_optional)):
     """
     Robust download endpoint for generated academic reports.
     Resolves canonical report_id, job_id, document_id, project_id, or client aliases
@@ -612,6 +642,7 @@ def download_generated_report(report_id: str):
     elif clean_id.lower().endswith(".pdf"):
         clean_id = clean_id[:-4]
 
+    check_report_access(clean_id, user)
     res = report_file_storage_service.resolve_report_file(clean_id)
 
     file_path = res.get("file_path")
@@ -710,24 +741,6 @@ class ReportAssistantRequest(BaseModel):
     project_id: Optional[str] = None
 
 
-def _check_report_authorization(report_id: str, current_user: Optional[Dict[str, Any]] = None):
-    """
-    Verifies caller authorization for modifying a report.
-    If the report metadata contains an owner/user identity, caller must match or be admin.
-    """
-    from apps.api.services.report_file_storage_service import report_file_storage_service
-    meta = report_file_storage_service.get_report_metadata(report_id) or {}
-    owner_id = meta.get("user_id") or meta.get("owner_id")
-    if owner_id and current_user:
-        caller_id = current_user.get("id")
-        is_admin = current_user.get("metadata", {}).get("is_admin") or current_user.get("metadata", {}).get("role") == "admin"
-        if caller_id and caller_id != owner_id and not is_admin:
-            raise HTTPException(
-                status_code=403,
-                detail=f"Unauthorized: You do not have permission to modify report '{report_id}'."
-            )
-
-
 @router.post("/{report_id}/edit")
 def edit_existing_report(
     report_id: str,
@@ -741,7 +754,7 @@ def edit_existing_report(
     'correct grammar', or 'add technical details' directly to the existing report.
     Never creates a new report topic or reconstructs document from scratch.
     """
-    _check_report_authorization(report_id, user)
+    check_report_access(report_id, user)
     from apps.api.services.report_editing_service import report_editing_service
 
     req_base = str(request.base_url).rstrip("/") if (request and request.base_url) else ""
@@ -772,7 +785,7 @@ def revert_existing_report(
     """
     Reverts the report to the pre-edited original backup version.
     """
-    _check_report_authorization(report_id, user)
+    check_report_access(report_id, user)
     from apps.api.services.report_editing_service import report_editing_service
 
     req_base = str(request.base_url).rstrip("/") if (request and request.base_url) else ""
@@ -801,7 +814,7 @@ def report_assistant_chat(
     - New report -> signals to create new report
     """
     if req.report_id:
-        _check_report_authorization(req.report_id, user)
+        check_report_access(req.report_id, user)
     from apps.api.services.report_editing_service import report_editing_service
 
     req_base = str(request.base_url).rstrip("/") if (request and request.base_url) else ""

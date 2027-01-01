@@ -1,5 +1,7 @@
 "use client";
 
+import { downloadWorkspaceFile } from "@/lib/api-client";
+
 import React, { useState, useEffect } from "react";
 import { apiClient, MasterTemplateResponseDTO, TemplateFieldDTO } from "@/lib/api-client";
 import { Badge } from "@/components/ui/badge";
@@ -97,7 +99,7 @@ export function MasterTemplateCard() {
 
         <div className="flex items-center gap-2 self-start sm:self-auto flex-wrap">
           <a
-            href={apiClient.getTemplateRawDownloadUrl("00000000-0000-0000-0000-000000000001")}
+            onClick={downloadWorkspaceFile} href={apiClient.getTemplateRawDownloadUrl("00000000-0000-0000-0000-000000000001")}
             target="_blank"
             rel="noopener noreferrer"
             download

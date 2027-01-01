@@ -1,5 +1,7 @@
 "use client";
 
+import { workspaceFetch } from "@/lib/api-client";
+
 import React, { useState, useEffect } from "react";
 import { ArmSidebar } from "@/components/arm/arm-sidebar";
 import { ArmComposer, AttachedFile } from "@/components/arm/arm-composer";
@@ -31,7 +33,6 @@ interface WorkspaceMessage {
   content: string;
   attachments?: AttachedFile[];
   document?: GeneratedDocument;
-  templateJson?: any;
   timestamp: string;
 }
 
@@ -112,7 +113,12 @@ export default function ArmWorkspacePage() {
       const storedReport = localStorage.getItem("arm_active_report");
       if (storedReport) {
         try {
-          setActiveReport(JSON.parse(storedReport));
+          const restored = JSON.parse(storedReport);
+          if (restored?.id && restored?.fileName) {
+            setActiveReport(restored);
+            setMessages([{ id: crypto.randomUUID(), role: "assistant", content: "Your last draft on this device",
+              document: restored, timestamp: restored.createdAt }]);
+          }
         } catch {}
       }
       const storedProj = localStorage.getItem("arm_active_project");
@@ -131,6 +137,10 @@ export default function ArmWorkspacePage() {
 
   const handleProjectCreated = (newProject: ProjectDTO) => {
     setActiveProject(newProject);
+    setActiveReport(null);
+    setPendingProposal(null);
+    localStorage.removeItem("arm_active_report");
+    localStorage.removeItem("arm_selected_template_id");
     if (typeof window !== "undefined") {
       if (newProject.template_id) {
         localStorage.setItem("arm_selected_template_id", newProject.template_id);
@@ -164,17 +174,17 @@ export default function ArmWorkspacePage() {
       action: "create_project",
     },
     {
-      title: "Start guided 8-step blueprint",
-      desc: "Detailed chapter outline, evidence files & word budgets",
+      title: "Start a guided report",
+      desc: "Use your own results and sources, no template required",
       icon: FolderGit2,
-      prompt: "Start guided 8-step report pipeline for my project.",
+      prompt: "Start a guided report.",
       action: "wizard",
     },
     {
-      title: "Analyze my college report template",
-      desc: "Inspect margin bounds, heading rules, and line spacing",
+      title: "Upload a Word template",
+      desc: "Attach one .docx file to use its layout",
       icon: FileCode2,
-      prompt: "Analyze my college report template and extract the required formatting rules.",
+      prompt: "Upload a Word template and extract the required formatting rules.",
       action: "preset",
     },
     {
@@ -191,6 +201,10 @@ export default function ArmWorkspacePage() {
       setIsCreateProjectOpen(true);
       return;
     }
+    if (item.action === "templates") {
+      window.location.assign("/app/templates");
+      return;
+    }
     if (item.action === "wizard") {
       setIsWizardOpen(true);
       return;
@@ -200,25 +214,17 @@ export default function ArmWorkspacePage() {
 
   const handleWizardComplete = (intakeData: ProjectIntakeData, doc: GeneratedDocument) => {
     setActiveReport(doc);
+    setPendingProposal(null);
     if (typeof window !== "undefined") {
       localStorage.setItem("arm_active_report", JSON.stringify(doc));
     }
-    const includedChapters = intakeData.blueprint.filter((b) => b.included);
     const userMsg: WorkspaceMessage = {
-      id: Math.random().toString(36).substring(2, 9),
-      role: "user",
-      content: `Create project report for: "${intakeData.title}"\n• Submission: ${intakeData.university} — ${intakeData.department} (${intakeData.regulation})\n• Type: ${intakeData.projectType.replace("_", " ").toUpperCase()}\n• Evidence Materials: ${intakeData.evidenceFiles.length} files attached\n• Approved Blueprint: ${includedChapters.length} Chapters`,
+      id: crypto.randomUUID(), role: "user", content: intakeData.title,
       timestamp: new Date().toISOString(),
     };
-
-    const chapterListText = includedChapters
-      .map((c) => `  ${c.number}. ${c.title} (~${c.estimatedPages} pages)`)
-      .join("\n");
-
     const assistantMsg: WorkspaceMessage = {
-      id: Math.random().toString(36).substring(2, 9),
-      role: "assistant",
-      content: `ARM has successfully synthesized your academic report in accordance with ${intakeData.university} (${intakeData.regulation}) guidelines.\n\nAll ${includedChapters.length} reviewed blueprint chapters have been formatted with Times New Roman 14pt (H1), 12pt body text, 1.5 line spacing, and 1.25" college binding margins:\n\n${chapterListText}\n\nYour finalized document is ready:`,
+      id: crypto.randomUUID(), role: "assistant",
+      content: "Your guided draft is ready. Preview the sections or download an editable Word copy.",
       document: doc,
       timestamp: new Date().toISOString(),
     };
@@ -258,89 +264,34 @@ export default function ArmWorkspacePage() {
       (hasAttachments && text.trim().length === 0);
 
     // CASE 1: USER IS ANALYZING / UPLOADING A TEMPLATE (NO SEARCH TOPIC YET)
-    if (isTemplateAnalysisOnly) {
-      const templateStages: AgentStage[] = [
-        "thinking",
-        "reading_template",
-        "analyzing",
-        "validating",
-      ];
-      for (const st of templateStages) {
-        setCurrentStage(st);
-        await new Promise((res) => setTimeout(res, 350));
-      }
-
-      let templateDesign: any = null;
+    if (isTemplateAnalysisOnly || hasAttachments) {
+      setCurrentStage("reading_template");
+      const file = attachments[0]?.file;
       try {
-        if (hasAttachments && attachments[0].file) {
-          const file = attachments[0].file;
-          if (file.name.toLowerCase().endsWith(".docx")) {
-            try {
-              const upRes = await apiClient.uploadCustomCollegeTemplate(file, {
-                name: file.name.replace(/\.[^/.]+$/, ""),
-              });
-              if (upRes?.template?.id) {
-                const upId = upRes.template.id;
-                if (typeof window !== "undefined") {
-                  localStorage.setItem("arm_selected_template_id", upId);
-                  const actProjStr = localStorage.getItem("arm_active_project");
-                  if (actProjStr) {
-                    try {
-                      const p = JSON.parse(actProjStr);
-                      p.template_id = upId;
-                      localStorage.setItem("arm_active_project", JSON.stringify(p));
-                    } catch {}
-                  }
-                }
-                if (activeProject?.id) {
-                  apiClient.updateProject(activeProject.id, { template_id: upId }).catch(() => {});
-                }
-              }
-            } catch (upErr) {
-              console.warn("Custom template upload error:", upErr);
-            }
-          }
+        if (!file || attachments.length !== 1 || !file.name.toLowerCase().endsWith(".docx")) {
+          throw new Error("Attach one college Word template (.docx). For project results and sources, choose Guided Report.");
         }
-        const formData = new FormData();
-        if (hasAttachments && attachments[0].file) {
-          formData.append("file", attachments[0].file);
+        const uploaded = await apiClient.uploadCustomCollegeTemplate(file, { name: file.name.replace(/\.docx$/i, "") });
+        const id = uploaded.template?.id;
+        if (!id) throw new Error("Template upload failed. Try again.");
+        localStorage.setItem("arm_selected_template_id", id);
+        if (activeProject?.id) await apiClient.updateProject(activeProject.id, { template_id: id });
+        if (isTemplateAnalysisOnly) {
+          setActiveReport(null);
+          localStorage.removeItem("arm_active_report");
+          setMessages(prev => [...prev, { id: crypto.randomUUID(), role: "assistant",
+            content: file.name + " is selected. Enter a project topic to draft in this template.",
+            timestamp: new Date().toISOString() }]);
+          setIsProcessing(false);
+          return;
         }
-        const tplResp = await fetch(`${getApiBaseUrl()}/api/v1/templates/convert-to-json`, {
-          method: "POST",
-          body: hasAttachments ? formData : undefined,
-        });
-        if (tplResp.ok) {
-          const tplResData = await tplResp.json();
-          templateDesign = tplResData.design;
-          if (typeof window !== "undefined") {
-            localStorage.setItem("arm_active_template_design", JSON.stringify(templateDesign));
-          }
-        }
-      } catch (e) {
-        console.warn("Template conversion error:", e);
+      } catch (error) {
+        setMessages(prev => [...prev, { id: crypto.randomUUID(), role: "assistant",
+          content: error instanceof Error ? error.message : "Could not select the template.",
+          timestamp: new Date().toISOString() }]);
+        setIsProcessing(false);
+        return;
       }
-
-      const instName = templateDesign?.institution?.name || "INSTITUTION OF ENGINEERING & TECHNOLOGY";
-      const deptName = templateDesign?.institution?.department || "DEPARTMENT OF ENGINEERING";
-      const font = templateDesign?.typography?.font_family || "Times New Roman";
-      const h1Size = templateDesign?.typography?.h1_size_pt || 14;
-      const bodySize = templateDesign?.typography?.body_size_pt || 12;
-
-      const blueprintSummary = templateDesign?.chapters_structure && templateDesign.chapters_structure.length > 0
-        ? templateDesign.chapters_structure.map((s: string) => s.replace(/^\d+\.\s*/, "")).join(" • ")
-        : "Title Page • Abstract • Introduction • Objectives • Community Awareness • Advantages & Disadvantages • Problems Observed • Conclusion • References • Queries • Thank You";
-
-      const assistantMsg: WorkspaceMessage = {
-        id: Math.random().toString(36).substring(2, 9),
-        role: "assistant",
-        content: `✅ **Template Design Analyzed & Stored in Memory!** (Saved internally without forced download)\n\n🏛️ **Institution**: ${instName}\n🏫 **Department**: ${deptName}\n🖼️ **College Emblem**: Extracted & Preserved for Cover and Presentation\n🎨 **Template Colors**: Red (#E60000) Titles & Headings, Royal Blue (#0033CC) College, Navy (#002060), Crimson (#CC0066)\n🖋️ **Typography**: ${font} ${h1Size}pt (H1) / ${bodySize}pt (Body Text), 1.5 Line Spacing\n📋 **Extracted Template Blueprint**: ${blueprintSummary}\n\n👉 **Template Structure Locked.** Now, search or type any project topic you want to research in the box below. ARM will synthesize your report strictly following this template structure!`,
-        templateJson: templateDesign,
-        timestamp: new Date().toISOString(),
-      };
-
-      setMessages((prev) => [...prev, assistantMsg]);
-      setIsProcessing(false);
-      return;
     }
 
     // CASE 2: CONTEXT-AWARE ASSISTANT FOR EXISTING REPORT (EDIT, FEEDBACK, QUESTION)
@@ -357,7 +308,7 @@ export default function ArmWorkspacePage() {
         const isConfirming = pendingProposal && /^(?:yes|proceed|apply|update|do it|confirm|sure|ok|okay|yep|yes please)\b/i.test(text.trim());
         const effectiveMsg = isConfirming && pendingProposal ? pendingProposal.instruction : text;
 
-        const assistantRes = await fetch(`${apiBase}/api/v1/reports/assistant`, {
+        const assistantRes = await workspaceFetch(`${apiBase}/api/v1/reports/assistant`, {
           method: "POST",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({
@@ -367,20 +318,15 @@ export default function ArmWorkspacePage() {
           }),
         });
 
+        if (!assistantRes.ok) throw new Error("Unable to update the draft.");
         if (assistantRes.ok) {
           const assistantData = await assistantRes.json();
 
           if (assistantData.intent === "edit" || assistantData.intent === "confirmation") {
-            const editStages: AgentStage[] = ["thinking", "planning", "creating", "formatting", "validating", "finalizing"];
-            for (const st of editStages) {
-              setCurrentStage(st);
-              await new Promise((res) => setTimeout(res, 250));
-            }
-
             const updatedDoc: GeneratedDocument = {
               ...activeReport,
               fileSizeBytes: assistantData.file_size_bytes || activeReport.fileSizeBytes,
-              docxDownloadUrl: assistantData.download_url || activeReport.docxDownloadUrl,
+              docxDownloadUrl: activeReport.docxDownloadUrl,
               sections: assistantData.preview_sections || activeReport.sections,
               sectionCount: assistantData.preview_sections?.length || activeReport.sectionCount,
               createdAt: assistantData.updated_at || new Date().toISOString(),
@@ -395,7 +341,7 @@ export default function ArmWorkspacePage() {
             const assistantMsg: WorkspaceMessage = {
               id: Math.random().toString(36).substring(2, 9),
               role: "assistant",
-              content: `✅ **Report Updated In-Place!**\n\n• **Applied Change**: ${assistantData.changes_summary || "Section updated according to instructions."}\n• **College Template**: Layout, typography, borders, logos, and margins 100% preserved.\n• **Document Status**: Ready for download with pre-edited backup preserved.\n\nYour refined document is ready:`,
+              content: assistantData.changes_summary || "Draft updated. Review the changes before downloading.",
               document: updatedDoc,
               timestamp: new Date().toISOString(),
             };
@@ -442,7 +388,11 @@ export default function ArmWorkspacePage() {
           }
         }
       } catch (assistErr) {
-        console.warn("Context-aware assistant call failed, falling back:", assistErr);
+        setMessages(prev => [...prev, { id: crypto.randomUUID(), role: "assistant",
+          content: "I couldn’t update the current draft. Check your connection and sign-in, then retry.",
+          timestamp: new Date().toISOString() }]);
+        setIsProcessing(false);
+        return;
       }
     }
 
@@ -450,84 +400,7 @@ export default function ArmWorkspacePage() {
     let projectTitle = activeProject?.title || (searchedTopic.length >= 3 ? cleanTopicToAcademicTitle(searchedTopic) : cleanTopicToAcademicTitle(rawInput));
     let researchQuery = text.trim();
 
-    // If an attachment is uploaded with the search topic, register as custom template and convert to active template design!
-    let activeDesign: any = null;
-    if (hasAttachments && attachments[0].file) {
-      const file = attachments[0].file;
-      if (file.name.toLowerCase().endsWith(".docx")) {
-        try {
-          const upRes = await apiClient.uploadCustomCollegeTemplate(file, {
-            name: file.name.replace(/\.[^/.]+$/, ""),
-          });
-          if (upRes?.template?.id) {
-            const upId = upRes.template.id;
-            if (typeof window !== "undefined") {
-              localStorage.setItem("arm_selected_template_id", upId);
-              const actProjStr = localStorage.getItem("arm_active_project");
-              if (actProjStr) {
-                try {
-                  const p = JSON.parse(actProjStr);
-                  p.template_id = upId;
-                  localStorage.setItem("arm_active_project", JSON.stringify(p));
-                } catch {}
-              }
-            }
-            if (activeProject?.id) {
-              apiClient.updateProject(activeProject.id, { template_id: upId }).catch(() => {});
-            }
-          }
-        } catch (upErr) {
-          console.warn("Custom template upload error during search:", upErr);
-        }
-      }
-      try {
-        const formData = new FormData();
-        formData.append("file", attachments[0].file);
-        const tplResp = await fetch(`${getApiBaseUrl()}/api/v1/templates/convert-to-json`, {
-          method: "POST",
-          body: formData,
-        });
-        if (tplResp.ok) {
-          const tplResData = await tplResp.json();
-          activeDesign = tplResData.design;
-          if (typeof window !== "undefined") {
-            localStorage.setItem("arm_active_template_design", JSON.stringify(activeDesign));
-          }
-        }
-      } catch (e) {
-        console.warn("Template conversion error during search:", e);
-      }
-    }
-
-    // Load active template design from localStorage or backend if not already set
-    if (!activeDesign && typeof window !== "undefined") {
-      const stored = localStorage.getItem("arm_active_template_design");
-      if (stored) {
-        try {
-          activeDesign = JSON.parse(stored);
-        } catch {}
-      }
-    }
-    if (!activeDesign) {
-      try {
-        const dResp = await fetch(`${getApiBaseUrl()}/api/v1/templates/active-design`);
-        if (dResp.ok) {
-          activeDesign = await dResp.json();
-        }
-      } catch {}
-    }
-
-    // Progress through pipeline
-    const stages: AgentStage[] = [
-      "thinking",
-      "researching",
-      "planning",
-      "creating",
-      "formatting",
-      "validating",
-      "finalizing",
-    ];
-
+    setCurrentStage("creating");
     const effectiveTemplateId =
       (typeof window !== "undefined" ? localStorage.getItem("arm_selected_template_id") : undefined) ||
       activeProject?.template_id ||
@@ -537,7 +410,7 @@ export default function ArmWorkspacePage() {
       const assistantMsg: WorkspaceMessage = {
         id: Math.random().toString(36).substring(2, 9),
         role: "assistant",
-        content: `⚠️ **No College Template Selected.**\n\nPlease select an active college template from [Templates & Guidelines](/app/templates) or attach your institution's .docx template before generating the report. ARM requires an active college template to guarantee 100% preservation of college formatting, logos, and headers without redesigning.`,
+        content: `⚠️ **No College Template Selected.**\n\nPlease select an active college template from [Templates & Guidelines](/app/templates) or attach your institution's .docx template before generating the report. You can also start a Guided Report without a template.`,
         timestamp: new Date().toISOString(),
       };
       setMessages((prev) => [...prev, assistantMsg]);
@@ -546,7 +419,7 @@ export default function ArmWorkspacePage() {
     }
 
     const apiBase = getApiBaseUrl();
-    const generatePromise = fetch(`${apiBase}/api/v1/reports/generate`, {
+    const generatePromise = workspaceFetch(`${apiBase}/api/v1/reports/generate`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
@@ -554,12 +427,11 @@ export default function ArmWorkspacePage() {
         project_title: projectTitle,
         research_query: researchQuery,
         search_query: researchQuery,
-        project_type: activeProject?.project_type || activeDesign?.project_metadata?.project_type || "Capstone Project",
-        student_name: userName || "K.CHARISHMA",
-        roll_no: "25BFA02L13",
-        guide_name: activeProject?.guide_name || activeDesign?.student_metadata?.guide_name || "Faculty Guide, Ph.D",
-        department: activeProject?.department || activeDesign?.institution?.department,
-        institution: activeProject?.institution || activeDesign?.institution?.name,
+        project_type: activeProject?.project_type || "Capstone Project",
+        student_name: userName || undefined,
+        guide_name: activeProject?.guide_name,
+        department: activeProject?.department,
+        institution: activeProject?.institution,
         problem_statement: text,
         project_id: activeProject?.id,
         template_id: effectiveTemplateId,
@@ -585,11 +457,6 @@ export default function ArmWorkspacePage() {
         return { _error: msg };
       });
 
-    for (let i = 0; i < stages.length; i++) {
-      setCurrentStage(stages[i]);
-      await new Promise((res) => setTimeout(res, 400));
-    }
-
     const generatedData = await generatePromise;
 
     if (!generatedData || generatedData._error || (!generatedData.report_id && !generatedData.job_id && !generatedData.document_id)) {
@@ -606,15 +473,12 @@ export default function ArmWorkspacePage() {
     }
 
     const reportId = generatedData.report_id || generatedData.job_id || generatedData.document_id;
-    const downloadUrl =
-      generatedData.download_url && !generatedData.download_url.includes("localhost") && !generatedData.download_url.includes("127.0.0.1")
-        ? generatedData.download_url
-        : `${apiBase}/api/v1/reports/${reportId}/download`;
+    const downloadUrl = apiBase + "/api/v1/reports/" + reportId + "/download";
     const fileName = generatedData.file_name || `Report_${reportId}.docx`;
-    const fileSize = generatedData.file_size_bytes || 41192;
+    const fileSize = generatedData.file_size_bytes;
 
     const imagesReplaced = typeof generatedData.images_replaced === "number" ? generatedData.images_replaced : 0;
-    const isWarningReport = generatedData.status === "completed_with_warnings" || imagesReplaced === 0 || (generatedData.warnings && generatedData.warnings.length > 0);
+    const isWarningReport = generatedData.status === "completed_with_warnings" || (generatedData.warnings && generatedData.warnings.length > 0);
 
     const generatedDoc: GeneratedDocument = {
       id: reportId,
@@ -628,7 +492,9 @@ export default function ArmWorkspacePage() {
       creationStatus: "generated",
       validationStatus: isWarningReport ? "warnings" : "passed",
       createdAt: new Date().toISOString(),
-      sectionCount: generatedData.preview_sections?.length || activeDesign?.chapters_structure?.length || 13,
+      sectionCount: generatedData.preview_sections?.length,
+      warnings: generatedData.warnings,
+      modelUsed: generatedData.model_used,
       sections: generatedData.preview_sections,
     };
 
@@ -638,19 +504,9 @@ export default function ArmWorkspacePage() {
     }
 
     const finalTitle = generatedData.title || projectTitle;
-    const instDisplay = activeDesign?.institution?.name || "your institution";
-
-    let diagramsBullet = `• **Technical Diagrams**: High-resolution figures generated specifically for "${finalTitle}".`;
-    if (imagesReplaced === 0) {
-      diagramsBullet = `• **Visual Assets**: 0 replacement images generated (external providers unavailable or quota exhausted); original template figures and layout strictly preserved as fallback.`;
-    }
-
-    let warningPrefix = "";
-    if (isWarningReport && imagesReplaced === 0) {
-      warningPrefix = `⚠️ **Notice (Completed with Warnings)**: 0 new images were replaced. Full academic text and template design were successfully synthesized.\n\n`;
-    }
-
-    const assistantContent = `${warningPrefix}ARM has completed researching and synthesizing your academic report on **"${finalTitle}"** using Gemini AI.\n\nFollowing your uploaded template design (Canva-style text and image replacement):\n• **Template Structure & Styling**: 100% preserved from your uploaded template (${instDisplay}, official emblem logo, headings, and formatting).\n• **Matter & Research**: Replaced with comprehensive academic text specifically for "${finalTitle}".\n${diagramsBullet}\n\nYour finalized document is ready for download in Word (.docx) format:`;
+    const assistantContent = generatedData.identical
+      ? "Here is an unchanged copy of your selected template."
+      : "Draft prepared for " + finalTitle + ". Review the text and figures before submission. Images replaced: " + imagesReplaced + ".";
 
     const assistantMsg: WorkspaceMessage = {
       id: Math.random().toString(36).substring(2, 9),
@@ -819,51 +675,6 @@ export default function ArmWorkspacePage() {
                           </div>
                         </div>
 
-                        {/* Template Converted to JSON Schema Card */}
-                        {msg.templateJson && (
-                          <div className="w-full max-w-2xl p-4 rounded-xl border border-blue-200 dark:border-blue-900/60 bg-blue-50/50 dark:bg-blue-950/20 space-y-3">
-                            <div className="flex items-center justify-between">
-                              <div className="flex items-center gap-2 text-blue-700 dark:text-blue-300 font-semibold text-xs">
-                                <FileCode2 className="w-4 h-4" />
-                                <span>College Template Converted to JSON Schema (Design Contract)</span>
-                              </div>
-                              <span className="px-2.5 py-1 rounded bg-blue-100 dark:bg-blue-900/60 text-blue-700 dark:text-blue-300 text-[11px] font-mono font-medium">
-                                Stored Internally
-                              </span>
-                            </div>
-                            <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 text-[11px] font-mono text-zinc-600 dark:text-zinc-400 bg-white/60 dark:bg-zinc-900/60 p-2.5 rounded-lg border border-blue-100 dark:border-blue-900/40">
-                              <div>
-                                <span className="text-zinc-400 dark:text-zinc-500 block text-[9px] uppercase">Font & H1</span>
-                                <span className="font-semibold text-zinc-800 dark:text-zinc-200">Times New Roman 14pt</span>
-                              </div>
-                              <div>
-                                <span className="text-zinc-400 dark:text-zinc-500 block text-[9px] uppercase">Body & Spacing</span>
-                                <span className="font-semibold text-zinc-800 dark:text-zinc-200">12pt / 1.5 Spacing</span>
-                              </div>
-                              <div>
-                                <span className="text-zinc-400 dark:text-zinc-500 block text-[9px] uppercase">Left Binding Margin</span>
-                                <span className="font-semibold text-zinc-800 dark:text-zinc-200">1.25 inches</span>
-                              </div>
-                              <div>
-                                <span className="text-zinc-400 dark:text-zinc-500 block text-[9px] uppercase">Figure Slots</span>
-                                <span className="font-semibold text-emerald-600 dark:text-emerald-400">3 Diagram Slots</span>
-                              </div>
-                            </div>
-                            <div className="text-[11px] text-zinc-600 dark:text-zinc-400">
-                              <span className="font-semibold text-zinc-800 dark:text-zinc-200">Institution: </span>
-                              {msg.templateJson.institution?.name} • {msg.templateJson.institution?.department}
-                            </div>
-                            <details className="text-[11px]">
-                              <summary className="cursor-pointer text-blue-600 dark:text-blue-400 font-mono hover:underline">
-                                View Full JSON Contract ({msg.templateJson.template_id}.json)
-                              </summary>
-                              <pre className="mt-2 p-3 bg-zinc-900 text-zinc-100 rounded-lg overflow-x-auto text-[10px] font-mono max-h-48 border border-zinc-800">
-                                {JSON.stringify(msg.templateJson, null, 2)}
-                              </pre>
-                            </details>
-                          </div>
-                        )}
-
                         {/* Generated Document Card */}
                         {msg.document && (
                           <div className="w-full pt-1">
@@ -914,7 +725,7 @@ export default function ArmWorkspacePage() {
         />
       )}
 
-      {/* 8-Step Guided Project Intake Wizard */}
+      {/* Guided report intake */}
       <GuidedProjectWizard
         isOpen={isWizardOpen}
         onClose={() => setIsWizardOpen(false)}

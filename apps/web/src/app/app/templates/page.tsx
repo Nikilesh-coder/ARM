@@ -1,5 +1,7 @@
 "use client";
 
+import { downloadWorkspaceFile } from "@/lib/api-client";
+
 import React, { useState, useEffect } from "react";
 import { ArmSidebar } from "@/components/arm/arm-sidebar";
 import { EmptyState } from "@/components/ui/empty-state";
@@ -304,7 +306,7 @@ export default function TemplatesPage() {
 
                         {/* DIAGNOSTIC BUTTON: DOWNLOAD ORIGINAL TEMPLATE */}
                         <a
-                          href={apiClient.getTemplateRawDownloadUrl(tpl.id)}
+                          onClick={downloadWorkspaceFile} href={apiClient.getTemplateRawDownloadUrl(tpl.id)}
                           target="_blank"
                           rel="noopener noreferrer"
                           download

@@ -385,6 +385,10 @@ def test_report_ownership_authorization(sample_test_report):
     assert res.status_code == 403, f"Expected 403 for unauthorized edit, got {res.status_code}"
     assert "Unauthorized" in res.json().get("detail", "")
 
+    # An anonymous caller must not be able to edit an owned document.
+    assert client.post(f"/api/v1/reports/{report_id}/edit",
+                       json={"instruction": "expand the introduction"}).status_code == 403
+
     # Authorized owner attempt
     authorized_headers = {"Authorization": "Bearer usr_owner_123"}
     res_ok = client.post(
@@ -393,6 +397,8 @@ def test_report_ownership_authorization(sample_test_report):
         headers=authorized_headers
     )
     assert res_ok.status_code == 200, f"Expected 200 for authorized owner, got {res_ok.status_code}"
+    # Return the module-scoped fixture to its original unowned state.
+    report_file_storage_service._save_metadata(report_id, sample_test_report["meta"])
 
 
 def test_ooxml_margins_and_geometry_preservation(sample_test_report):

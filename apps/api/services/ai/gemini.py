@@ -40,7 +40,7 @@ class GeminiProvider(AIProvider):
                 details={"provider": "gemini"}
             )
 
-        candidate_models = ["gemini-3.5-flash-lite", "gemini-3.1-flash-lite", "gemini-3.5-flash", "gemini-3.8-flash"]
+        candidate_models = list(dict.fromkeys([self.model, "gemini-3.5-flash-lite"]))
         last_error = ""
 
         payload = {
@@ -53,9 +53,9 @@ class GeminiProvider(AIProvider):
         import re
         with httpx.Client(timeout=30.0) as client:
             for model_name in candidate_models:
-                url = f"https://generativelanguage.googleapis.com/v1beta/models/{model_name}:generateContent?key={self.api_key}"
+                url = f"https://generativelanguage.googleapis.com/v1beta/models/{model_name}:generateContent"
                 try:
-                    res = client.post(url, json=payload)
+                    res = client.post(url, json=payload, headers={"x-goog-api-key": self.api_key})
                     if res.status_code == 200:
                         data = res.json()
                         raw_text = data["candidates"][0]["content"]["parts"][0]["text"]
@@ -84,7 +84,7 @@ class GeminiProvider(AIProvider):
                 details={"provider": "gemini"}
             )
 
-        candidate_models = ["gemini-3.5-flash-lite", "gemini-3.1-flash-lite", "gemini-3.5-flash", "gemini-3.8-flash"]
+        candidate_models = list(dict.fromkeys([self.model, "gemini-3.5-flash-lite"]))
         last_error = ""
 
         # Request JSON schema response
@@ -105,9 +105,9 @@ class GeminiProvider(AIProvider):
         import re
         with httpx.Client(timeout=30.0) as client:
             for model_name in candidate_models:
-                url = f"https://generativelanguage.googleapis.com/v1beta/models/{model_name}:generateContent?key={self.api_key}"
+                url = f"https://generativelanguage.googleapis.com/v1beta/models/{model_name}:generateContent"
                 try:
-                    res = client.post(url, json=payload)
+                    res = client.post(url, json=payload, headers={"x-goog-api-key": self.api_key})
                     if res.status_code == 200:
                         data = res.json()
                         raw_json = data["candidates"][0]["content"]["parts"][0]["text"]

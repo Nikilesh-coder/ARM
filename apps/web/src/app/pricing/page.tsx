@@ -1,134 +1,92 @@
-import React from "react";
+"use client";
+
 import Link from "next/link";
+import { useState, useEffect } from "react";
+import { ArrowRight, Check, FileText, Landmark } from "lucide-react";
 import { PublicNav } from "@/components/layout/public-nav";
 import { PublicFooter } from "@/components/layout/public-footer";
-import { Card, CardHeader, CardTitle, CardDescription, CardContent, CardFooter } from "@/components/ui/card";
-import { Badge } from "@/components/ui/badge";
-import { Clock, CheckCircle2, ShieldAlert } from "lucide-react";
+import { useAuth } from "@/lib/auth-context";
+import { supabase } from "@/lib/supabase";
+
+const cta = "w-full flex justify-center items-center gap-2 text-sm rounded-xl px-4 py-3 font-semibold";
+const input = "mt-2 w-full rounded-lg bg-zinc-950 border border-zinc-700 px-3 py-2.5 text-sm text-white focus:ring-2 focus:ring-blue-400";
 
 export default function PricingPage() {
+  const { user, userEmail, isLoading } = useAuth();
+  useEffect(() => { sessionStorage.removeItem("arm_return_pricing"); }, []);
+  const saved = user?.user_metadata?.arm_setup_request;
+  const [editing, setEditing] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+
+  async function requestQuote(event: React.FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (!user || busy) return;
+    const form = new FormData(event.currentTarget);
+    const institution = String(form.get("institution") || "").trim();
+    if (institution.length < 2) return setError("Enter your college or department.");
+    setBusy(true);
+    setError("");
+    try {
+      const request = { institution, cohort: form.get("cohort"), requested_at: new Date().toISOString() };
+      const { error, data } = await supabase.auth.updateUser({ data: { arm_setup_request: request } });
+      if (error || data.user?.user_metadata?.arm_setup_request?.requested_at !== request.requested_at) {
+        throw new Error("Request not saved.");
+      }
+      setEditing(false);
+    } catch {
+      setError("We couldn’t save your request. Please try again.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
   return (
-    <div className="min-h-screen bg-white dark:bg-black text-zinc-900 dark:text-zinc-100 flex flex-col transition-colors duration-300">
+    <div className="dark min-h-screen bg-black text-white">
       <PublicNav />
-
-      <main className="flex-1 max-w-5xl mx-auto px-6 py-20 w-full">
-        {/* Header */}
-        <div className="text-center max-w-2xl mx-auto mb-16">
-          <Badge variant="accent" className="mb-4">
-            Under Evaluation
-          </Badge>
-          <h1 className="text-3xl sm:text-5xl font-light text-zinc-900 dark:text-white tracking-tight mb-4">
-            Pricing plans coming soon
-          </h1>
-          <p className="text-zinc-600 dark:text-zinc-400 text-sm sm:text-base leading-relaxed">
-            ARM is currently in technical preview for participating engineering colleges and academic project cohorts. Transparent student quotas and department licensing models will be published shortly.
-          </p>
-        </div>
-
-        {/* Coming Soon Tier Outline (No fake payment buttons!) */}
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-6 mb-16">
-          <Card className="border-zinc-800 bg-zinc-950/60 flex flex-col justify-between">
-            <CardHeader>
-              <Badge variant="secondary" className="w-fit mb-2 text-[10px]">
-                Preview Tier
-              </Badge>
-              <CardTitle>Individual Scholar</CardTitle>
-              <CardDescription>For students working on single-semester major projects</CardDescription>
-            </CardHeader>
-            <CardContent className="space-y-3 text-xs text-zinc-400">
-              <div className="flex items-center gap-2">
-                <CheckCircle2 className="w-4 h-4 text-zinc-500" />
-                <span>Custom college template parsing (.docx)</span>
-              </div>
-              <div className="flex items-center gap-2">
-                <CheckCircle2 className="w-4 h-4 text-zinc-500" />
-                <span>Evidence locker for code & datasets</span>
-              </div>
-              <div className="flex items-center gap-2">
-                <CheckCircle2 className="w-4 h-4 text-zinc-500" />
-                <span>Weekly project diary generator</span>
-              </div>
-            </CardContent>
-            <CardFooter>
-              <div className="w-full py-2.5 px-4 rounded-lg bg-zinc-900 border border-zinc-800 text-center text-xs font-mono text-zinc-500">
-                Tier details in review
-              </div>
-            </CardFooter>
-          </Card>
-
-          <Card className="border-zinc-700 bg-zinc-900/40 relative flex flex-col justify-between">
-            <div className="absolute -top-2.5 right-6">
-              <Badge variant="success" className="text-[10px]">Cohort Focus</Badge>
-            </div>
-            <CardHeader>
-              <Badge variant="secondary" className="w-fit mb-2 text-[10px]">
-                Team Tier
-              </Badge>
-              <CardTitle>Project Syndicate</CardTitle>
-              <CardDescription>For 3–4 member student groups collaborating on a capstone</CardDescription>
-            </CardHeader>
-            <CardContent className="space-y-3 text-xs text-zinc-400">
-              <div className="flex items-center gap-2">
-                <CheckCircle2 className="w-4 h-4 text-zinc-400" />
-                <span>Shared team evidence repository</span>
-              </div>
-              <div className="flex items-center gap-2">
-                <CheckCircle2 className="w-4 h-4 text-zinc-400" />
-                <span>Multi-chapter synchronized compilation</span>
-              </div>
-              <div className="flex items-center gap-2">
-                <CheckCircle2 className="w-4 h-4 text-zinc-400" />
-                <span>Supervisor signature blocks & weekly tracking</span>
-              </div>
-            </CardContent>
-            <CardFooter>
-              <div className="w-full py-2.5 px-4 rounded-lg bg-zinc-900 border border-zinc-800 text-center text-xs font-mono text-zinc-500">
-                Tier details in review
-              </div>
-            </CardFooter>
-          </Card>
-
-          <Card className="border-zinc-800 bg-zinc-950/60 flex flex-col justify-between">
-            <CardHeader>
-              <Badge variant="secondary" className="w-fit mb-2 text-[10px]">
-                Department
-              </Badge>
-              <CardTitle>College Department</CardTitle>
-              <CardDescription>For universities mandating standard document formats across branches</CardDescription>
-            </CardHeader>
-            <CardContent className="space-y-3 text-xs text-zinc-400">
-              <div className="flex items-center gap-2">
-                <CheckCircle2 className="w-4 h-4 text-zinc-500" />
-                <span>Standardized department template enforcement</span>
-              </div>
-              <div className="flex items-center gap-2">
-                <CheckCircle2 className="w-4 h-4 text-zinc-500" />
-                <span>Faculty review and approval workflow</span>
-              </div>
-              <div className="flex items-center gap-2">
-                <CheckCircle2 className="w-4 h-4 text-zinc-500" />
-                <span>Dedicated on-premise or cloud storage options</span>
-              </div>
-            </CardContent>
-            <CardFooter>
-              <div className="w-full py-2.5 px-4 rounded-lg bg-zinc-900 border border-zinc-800 text-center text-xs font-mono text-zinc-500">
-                Institutional pilot in progress
-              </div>
-            </CardFooter>
-          </Card>
-        </div>
-
-        {/* Notice Card */}
-        <div className="p-5 rounded-xl border border-zinc-850 bg-zinc-950 flex items-start gap-4">
-          <Clock className="w-5 h-5 text-zinc-500 shrink-0 mt-0.5" />
-          <div className="text-xs text-zinc-400 leading-relaxed">
-            <p className="font-semibold text-white mb-1">Preview Period Guarantee</p>
-            Students during the initial release period are granted free baseline document synthesis credits to validate compatibility with their respective college guidelines.
-          </div>
+      <main className="mx-auto max-w-5xl px-5 py-16 sm:py-24">
+        <h1 className="text-center text-4xl sm:text-5xl font-semibold tracking-tight">Start with a free draft</h1>
+        <p className="text-center text-zinc-400 mt-4">Need a consistent format for a whole class? Request a quote for setup.</p>
+        <div className="grid md:grid-cols-2 gap-6 mt-12">
+          <section className="p-7 sm:p-9 border border-zinc-800 rounded-3xl flex flex-col">
+            <FileText className="text-zinc-400 mb-6"/>
+            <h2 className="text-lg">Student workspace</h2>
+            <p className="text-3xl font-semibold my-3">Free</p>
+            <ul className="space-y-4 flex-1 py-6 mb-6 text-sm text-zinc-300">
+              {["Start from a project brief or a college template", "Include your own observations and sources", "Review sections and download an editable DOCX"].map(line =>
+                <li key={line} className="flex gap-3"><Check size={17} className="text-blue-400 shrink-0"/>{line}</li>)}
+            </ul>
+            <Link className={cta + " bg-white text-black hover:bg-zinc-200"} href={user ? "/app" : "/signup"}>Start drafting <ArrowRight size={16}/></Link>
+          </section>
+          <section className="p-7 sm:p-9 rounded-3xl bg-zinc-900 border border-zinc-700">
+            <Landmark className="text-blue-400 mb-6"/>
+            <h2 className="text-lg">College template setup</h2>
+            <p className="text-3xl font-semibold my-3">One-time quote</p>
+            <p className="text-zinc-300 text-sm leading-relaxed mb-6">Request a review of one Word template, a field mapping and a sample draft for your department to check. Pricing depends on the template and class size.</p>
+            {isLoading ? <p>Checking sign-in…</p> : !user ?
+              <Link href="/login" onClick={() => sessionStorage.setItem("arm_return_pricing", "1")} className={cta + " bg-blue-600 hover:bg-blue-500"}>Sign in to request a quote <ArrowRight size={16}/></Link> :
+              saved?.requested_at && !editing ? (
+                <div role="status" className="text-sm space-y-3">
+                  <p className="text-emerald-300 font-medium">Quote request saved</p>
+                  <p className="break-words">Contact email · {userEmail}</p>
+                  <button onClick={() => setEditing(true)} className="underline underline-offset-4">Update request</button>
+                </div>
+              ) : (
+                <form className="space-y-4 text-sm" onSubmit={requestQuote}>
+                  <label className="block">College or department<input name="institution" className={input} required minLength={2} maxLength={100} defaultValue={typeof saved?.institution === "string" ? saved.institution : ""}/></label>
+                  <label className="block">Students per year<select name="cohort" className={input} defaultValue={saved?.cohort}>
+                    {["1–30", "31–100", "101–300", "301+"].map(size => <option key={size}>{size}</option>)}
+                  </select></label>
+                  <p className="text-xs text-zinc-400 break-words">By requesting a quote, you agree to be contacted at {userEmail} about this setup.</p>
+                  {error && <p role="alert" className="text-red-300">{error}</p>}
+                  <button className={cta + " bg-blue-600 hover:bg-blue-500 disabled:opacity-60"} disabled={busy}>{busy ? "Saving…" : "Request a quote"}</button>
+                </form>
+              )}
+            <p className="text-xs text-zinc-400 mt-4">No payment or commitment today.</p>
+          </section>
         </div>
       </main>
-
-      <PublicFooter />
+      <PublicFooter/>
     </div>
   );
 }

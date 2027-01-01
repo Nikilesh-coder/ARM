@@ -404,6 +404,8 @@ def download_raw_template(
     """
     from apps.api.services.custom_template_service import custom_template_service, _CUSTOM_TEMPLATES_STORE
 
+    from apps.api.core.report_access import check_template_access
+    check_template_access(template_id, user)
     target_path = None
     filename = "college_template.docx"
 
@@ -426,7 +428,8 @@ def download_raw_template(
 
     # 3. Check master/preset fallback
     if not tpl and template_id in ("00000000-0000-0000-0000-000000000001", "master_template", "default"):
-        target_path = os.path.abspath(".storage/templates/master_college_template.docx")
+        from apps.api.services.template_resolver import resolve_selected_template_path
+        target_path, _ = resolve_selected_template_path("master")
         filename = "master_college_template.docx"
 
     if tpl:
@@ -531,6 +534,8 @@ def download_raw_template(
 @router.get("/templates/active-design")
 def get_current_active_design():
     from apps.api.services.document.template_extractor import get_active_template_design
+    if settings.environment not in {"development", "test"}:
+        raise HTTPException(404, "Select a template in your workspace.")
     return get_active_template_design()
 
 

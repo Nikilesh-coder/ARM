@@ -1,5 +1,7 @@
 "use client";
 
+import { downloadWorkspaceFile } from "@/lib/api-client";
+
 import React, { useState, useEffect, useCallback } from "react";
 import {
   FileText,
@@ -383,7 +385,7 @@ export function ReportGenerator({ projectId }: ReportGeneratorProps) {
 
                 <div className="flex items-center space-x-2">
                   <a
-                    href={apiClient.getReplacementDownloadUrl(replacementJob.job_id, "docx")}
+                    onClick={downloadWorkspaceFile} href={apiClient.getReplacementDownloadUrl(replacementJob.job_id, "docx")}
                     download
                     className="px-3 py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-semibold shadow-xs flex items-center space-x-1"
                   >

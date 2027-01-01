@@ -13,7 +13,10 @@ export default function ProtectedAppLayout({
   const router = useRouter();
 
   useEffect(() => {
-    if (!isLoading && !isAuthenticated) {
+    if (isAuthenticated && sessionStorage.getItem("arm_return_pricing") === "1") {
+      sessionStorage.removeItem("arm_return_pricing");
+      router.replace("/pricing");
+    } else if (!isLoading && !isAuthenticated) {
       router.replace("/login");
     }
   }, [isLoading, isAuthenticated, router]);

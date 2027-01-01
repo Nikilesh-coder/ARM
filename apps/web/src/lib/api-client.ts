@@ -382,6 +382,39 @@ export function resolveApiBaseUrl(): string {
   return PRODUCTION_BACKEND_URL;
 }
 
+export async function workspaceFetch(url: string, options: RequestInit = {}) {
+  const base = new URL(resolveApiBaseUrl());
+  const target = new URL(url, base);
+  if (target.origin !== base.origin || !target.pathname.startsWith("/api/v1/")) {
+    throw new Error("Unexpected workspace URL.");
+  }
+  const headers = new Headers(options.headers);
+  if (typeof window !== "undefined") {
+    const { supabase } = await import("@/lib/supabase");
+    const { data } = await supabase.auth.getSession();
+    if (data.session) headers.set("Authorization", "Bearer " + data.session.access_token);
+  }
+  return fetch(target, { ...options, headers });
+}
+
+export async function downloadWorkspaceFile(event: import("react").MouseEvent<HTMLAnchorElement>) {
+  event.preventDefault();
+  const anchor = event.currentTarget;
+  try {
+    const response = await workspaceFetch(anchor.href);
+    if (!response.ok) throw new Error("Download unavailable. Check your sign-in and try again.");
+    const url = URL.createObjectURL(await response.blob());
+    const link = document.createElement("a");
+    link.href = url;
+    const disposition = response.headers.get("content-disposition");
+    link.download = anchor.download || disposition?.match(/filename="([^"]+)"/)?.[1] || "ARM-download";
+    link.click();
+    setTimeout(() => URL.revokeObjectURL(url), 30000);
+  } catch (error) {
+    window.alert(error instanceof Error ? error.message : "Download failed.");
+  }
+}
+
 class ReportForgeClient {
   private baseUrl: string;
 
@@ -398,27 +431,12 @@ class ReportForgeClient {
     const url = `${effectiveBase}${endpoint.startsWith("/") ? "" : "/"}${endpoint}`;
     const headers = new Headers(options.headers || {});
 
-    if (!headers.has("Authorization") && typeof window !== "undefined") {
-      try {
-        const { supabase } = await import("@/lib/supabase");
-        const session = (await supabase.auth.getSession()).data.session;
-        if (session?.access_token) {
-          headers.set("Authorization", `Bearer ${session.access_token}`);
-        } else {
-          const storedId = localStorage.getItem("arm_user_id");
-          if (storedId) {
-            headers.set("Authorization", `Bearer ${storedId}`);
-          }
-        }
-      } catch {}
-    }
-
     if (!(options.body instanceof FormData) && !headers.has("Content-Type")) {
       headers.set("Content-Type", "application/json");
     }
 
     try {
-      const response = await fetch(url, {
+      const response = await workspaceFetch(url, {
         ...options,
         headers,
       });
@@ -876,7 +894,7 @@ class ReportForgeClient {
 
   async downloadProjectDocxBlob(projectId: string, versionNumber?: number): Promise<{ blob: Blob; filename: string }> {
     const url = this.getDocxDownloadUrl(projectId, versionNumber);
-    const res = await fetch(url);
+    const res = await workspaceFetch(url);
     if (!res.ok) {
       let errMsg = "Failed to download compiled DOCX.";
       try {
@@ -916,7 +934,7 @@ class ReportForgeClient {
 
   async downloadProjectPdfBlob(projectId: string, versionNumber?: number): Promise<{ blob: Blob; filename: string }> {
     const url = this.getPdfDownloadUrl(projectId, versionNumber);
-    const res = await fetch(url);
+    const res = await workspaceFetch(url);
     if (!res.ok) {
       let errMsg = "Failed to download compiled PDF.";
       try {

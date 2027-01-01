@@ -1,5 +1,7 @@
 "use client";
 
+import { downloadWorkspaceFile } from "@/lib/api-client";
+
 import React, { useState, useEffect, useRef } from "react";
 import {
   X,
@@ -367,7 +369,7 @@ export function ReportPreviewModal({
 
             {/* 5. Download DOCX */}
             <a
-              href={apiClient.getReplacementDownloadUrl(currentJob.job_id, "docx")}
+              onClick={downloadWorkspaceFile} href={apiClient.getReplacementDownloadUrl(currentJob.job_id, "docx")}
               download
               className="inline-flex items-center justify-center rounded-md font-medium transition-colors focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring disabled:pointer-events-none disabled:opacity-50 text-xs h-8 px-3 bg-blue-600 hover:bg-blue-700 text-white shadow-xs"
             >

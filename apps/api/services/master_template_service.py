@@ -302,82 +302,31 @@ class MasterTemplateService:
         custom_field_values = custom_field_values or {}
 
         title = project_data.get("title") or "Technical Research Report"
-        student = project_data.get("student_name") or "Engineering Scholar"
-        roll_no = project_data.get("roll_no") or project_data.get("roll_number") or "2026BCSE001"
-        dept = project_data.get("department") or "Department of Computer Science & Engineering"
-        guide = project_data.get("guide_name") or "Faculty Guide, Ph.D"
         desc = project_data.get("description") or project_data.get("abstract_summary") or ""
-        problem = project_data.get("problem_statement") or desc
-
+        problem = project_data.get("problem_statement") or desc or "[Describe the problem.]"
+        defaults = {
+            "project_title": title,
+            "student_name": "[Add student name]",
+            "roll_number": project_data.get("roll_no") or "[Add roll number]",
+            "department": "[Add department]",
+            "guide_name": "[Add supervisor]",
+            "introduction": f"This project examines {title}. {problem}",
+            "objectives": [f"Define the scope of {title}.", "Identify a baseline for comparison.",
+                           "Evaluate the proposed approach against that baseline."],
+            "problem_statement": problem,
+            "methodology": f"For {title}, identify the inputs, describe the procedure and define the evaluation criteria.",
+            "technologies": project_data.get("tech_stack") or ["[List tools used]", "[Add versions and dependencies]"],
+            "implementation": project_data.get("proposed_solution") or f"[Describe how you implemented {title}.]",
+            "results": "[Add measured results and test conditions.]",
+            "advantages": ["[Explain the expected benefit.]", "[Compare with the baseline.]"],
+            "limitations": ["[Identify constraints on the evaluation.]", "[Describe untested scenarios.]"],
+            "future_scope": f"[Identify the next experiment for {title}.]",
+            "conclusion": f"[Summarize what the evidence supports about {title} and what remains open.]",
+            "references": ["[Add the sources you consulted before submission.]"],
+        }
         dataset: Dict[str, Any] = {
-            # Metadata
-            "project_title": custom_field_values.get("project_title", title),
-            "student_name": custom_field_values.get("student_name", student),
-            "roll_number": custom_field_values.get("roll_number", roll_no),
-            "department": custom_field_values.get("department", dept),
-            "guide_name": custom_field_values.get("guide_name", guide),
-
-            # Core Sections Matter
-            "introduction": custom_field_values.get(
-                "introduction",
-                project_data.get("introduction") or f"This report investigates {title}. Recent advances demonstrate critical importance across engineering domains. The core challenge addressed is {problem[:200]}."
-            ),
-            "objectives": custom_field_values.get(
-                "objectives",
-                project_data.get("objectives") or [
-                    f"Design and construct an efficient architecture for {title}.",
-                    "Analyze empirical performance and latency metrics in field tests.",
-                    "Verify academic compliance and safety tolerances against institutional benchmarks."
-                ]
-            ),
-            "problem_statement": custom_field_values.get("problem_statement", project_data.get("problem_statement") or problem),
-            "methodology": custom_field_values.get(
-                "methodology",
-                project_data.get("methodology") or f"The methodology for {title} adopts a modular pipeline comprising data ingestion, processing logic, and verification routines."
-            ),
-            "technologies": custom_field_values.get(
-                "technologies",
-                project_data.get("technologies") or project_data.get("tech_stack") or ["Python", "FastAPI", "React", "PostgreSQL"]
-            ),
-            "implementation": custom_field_values.get(
-                "implementation",
-                project_data.get("implementation") or f"System implementation for {title} executes hardware and software modules with deterministic state management."
-            ),
-            "results": custom_field_values.get(
-                "results",
-                project_data.get("results") or f"Experimental results validate that {title} achieves standard operational parameters with high precision and reliability."
-            ),
-            "advantages": custom_field_values.get(
-                "advantages",
-                project_data.get("advantages") or [
-                    "Significantly reduced manual intervention.",
-                    "Deterministic accuracy and repeatable measurements.",
-                    "Scalable architecture suitable for institutional deployment."
-                ]
-            ),
-            "limitations": custom_field_values.get(
-                "limitations",
-                project_data.get("limitations") or [
-                    "Requires network connectivity for real-time telemetry.",
-                    "Dependent on calibrated sensor input ranges."
-                ]
-            ),
-            "future_scope": custom_field_values.get(
-                "future_scope",
-                project_data.get("future_scope") or f"Future extensions will incorporate automated fault recovery and edge AI model quantization for {title}."
-            ),
-            "conclusion": custom_field_values.get(
-                "conclusion",
-                project_data.get("conclusion") or f"In conclusion, the project successfully implements {title}, meeting all specified institutional objectives and guidelines."
-            ),
-            "references": custom_field_values.get(
-                "references",
-                project_data.get("references") or [
-                    "IEEE Standard for Document Format and Syntactic Notation, IEEE Std 829-2022.",
-                    "Smith, J. et al., 'Deterministic Document Pipelines in Academic Computing', Journal of Systems, 2024.",
-                    "University Academic Council, 'Guidelines for Engineering Project Reports', 2026."
-                ]
-            ),
+            **{key: custom_field_values.get(key, project_data.get(key) or default)
+               for key, default in defaults.items()},
 
             # Images
             "image_1": custom_field_values.get("image_1") or (

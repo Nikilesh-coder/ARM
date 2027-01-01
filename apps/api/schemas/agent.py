@@ -32,6 +32,8 @@ class TemplateFieldSpecDTO(BaseModel):
 class AIReportAgentInputDTO(BaseModel):
     project_title: str
     project_description: str
+    observations: Optional[str] = None
+    sources: List[str] = Field(default_factory=list)
     user_instructions: Optional[str] = None
     template_id: Optional[str] = "00000000-0000-0000-0000-000000000001"
     template_fields: Optional[List[TemplateFieldSpecDTO]] = None

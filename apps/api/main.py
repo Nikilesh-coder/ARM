@@ -22,8 +22,9 @@ WORKSPACE_ROOT = str(Path(__file__).resolve().parent.parent.parent)
 if WORKSPACE_ROOT not in sys.path:
     sys.path.insert(0, WORKSPACE_ROOT)
 
-from fastapi import FastAPI  # noqa: E402
+from fastapi import Depends, FastAPI  # noqa: E402
 from fastapi.middleware.cors import CORSMiddleware  # noqa: E402
+from apps.api.core.auth import require_workspace_user
 from apps.api.core.config import settings  # noqa: E402
 from apps.api.core.logging import setup_logging, get_logger  # noqa: E402
 from apps.api.core.exceptions import setup_exception_handlers  # noqa: E402
@@ -38,7 +39,6 @@ from apps.api.routers import (  # noqa: E402
     replacement_router,
     integrations_router,
     image_generation_router,
-    auth_router,
 )
 
 
@@ -76,6 +76,7 @@ app.add_middleware(
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],
+    expose_headers=["Content-Disposition"],
 )
 
 
@@ -96,16 +97,13 @@ def health():
 
 # Mount API V1 Routers
 app.include_router(health_router, prefix=settings.api_v1_str)
-app.include_router(projects_router, prefix=settings.api_v1_str)
-app.include_router(templates_router, prefix=settings.api_v1_str)
-app.include_router(reports_router, prefix=settings.api_v1_str)
-app.include_router(agent_router, prefix=settings.api_v1_str)
-app.include_router(assets_router, prefix=settings.api_v1_str)
-app.include_router(replacement_router, prefix=settings.api_v1_str)
-app.include_router(integrations_router, prefix=settings.api_v1_str)
-app.include_router(image_generation_router, prefix=settings.api_v1_str)
-app.include_router(auth_router, prefix=settings.api_v1_str)
-
+# Supabase handles verification and password recovery directly in the browser.
+# Admin account operations must never be mounted in the public application.
+for router in (
+    projects_router, templates_router, reports_router, agent_router, assets_router,
+    replacement_router, integrations_router, image_generation_router,
+):
+    app.include_router(router, prefix=settings.api_v1_str, dependencies=[Depends(require_workspace_user)])
 
 
 @app.get("/", tags=["Root"])

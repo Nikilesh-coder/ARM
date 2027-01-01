@@ -1,5 +1,7 @@
 "use client";
 
+import { downloadWorkspaceFile } from "@/lib/api-client";
+
 import React from "react";
 import {
   FileText,
@@ -23,6 +25,8 @@ export interface GeneratedDocument {
   validationStatus: "passed" | "warnings" | "pending";
   createdAt: string;
   sectionCount?: number;
+  warnings?: string[];
+  modelUsed?: string;
   sections?: {
     id: string;
     title: string;
@@ -45,13 +49,12 @@ export function GeneratedDocumentCard({
   className,
 }: GeneratedDocumentCardProps) {
   const formatFileSize = (bytes?: number) => {
-    if (!bytes) return "305 KB";
+    if (!bytes) return "Word draft";
     if (bytes < 1024) return `${bytes} B`;
     if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(0)} KB`;
     return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
   };
 
-  const sectionCount = document.sectionCount || 8;
   const isWarning = document.validationStatus === "warnings";
 
   return (
@@ -63,10 +66,10 @@ export function GeneratedDocumentCard({
             <AlertTriangle className="w-7 h-7" />
           </div>
           <h3 className="text-xl font-bold tracking-tight text-amber-950 dark:text-amber-100">
-            Report Synthesized with Warnings
+            Draft ready for review
           </h3>
           <p className="text-xs text-amber-800 dark:text-amber-300 max-w-md mx-auto leading-relaxed">
-            All {sectionCount} reviewed chapters have been created with college layout preserved. 0 replacement images were generated (external provider quota/fallback); original template visuals were preserved.
+            {document.warnings?.join(" ") || "Review the draft and check the original template figures."} 0 replacement images were generated (external provider quota/fallback); original template visuals were preserved.
           </p>
         </div>
       ) : (
@@ -75,10 +78,10 @@ export function GeneratedDocumentCard({
             <CheckCircle2 className="w-7 h-7" />
           </div>
           <h3 className="text-xl font-bold tracking-tight text-emerald-950 dark:text-emerald-100">
-            Report Successfully Synthesized!
+            Word draft ready
           </h3>
           <p className="text-xs text-emerald-800 dark:text-emerald-300 max-w-md mx-auto leading-relaxed">
-            All {sectionCount} reviewed chapters have been created with Times New Roman 14pt (H1), 12pt body text, and 1.25&quot; college binding margins.
+            Check names, sources, results and formatting before submission.
           </p>
         </div>
       )}
@@ -95,7 +98,7 @@ export function GeneratedDocumentCard({
                 {document.fileName}
               </h4>
               <p className="text-xs text-zinc-500 font-mono mt-0.5">
-                {formatFileSize(document.fileSizeBytes)} • OpenXML Format • Verified
+                {formatFileSize(document.fileSizeBytes)} • {document.modelUsed === "arm_deterministic_synthesizer" ? "Starter outline" : document.modelUsed || "DOCX"}
               </p>
             </div>
           </div>
@@ -112,7 +115,7 @@ export function GeneratedDocumentCard({
         {/* Action Buttons: Side-by-Side DOCX and Preview */}
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 pt-1">
           <a
-            href={document.docxDownloadUrl || "/Project_Report_Final_IEEE.docx"}
+            onClick={downloadWorkspaceFile} href={document.docxDownloadUrl}
             download={document.fileName}
             className="py-2.5 px-3 rounded-xl border border-zinc-300 dark:border-zinc-700 bg-zinc-50 dark:bg-zinc-800 hover:bg-zinc-100 dark:hover:bg-zinc-750 text-xs font-semibold text-zinc-900 dark:text-white flex items-center justify-center gap-2 transition-colors cursor-pointer text-center"
           >

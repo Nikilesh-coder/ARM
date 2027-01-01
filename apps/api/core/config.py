@@ -31,7 +31,7 @@ class AISettings(BaseModel):
     gemini_api_key: Optional[str] = os.getenv("GEMINI_API_KEY", None)
     openai_api_key: Optional[str] = os.getenv("OPENAI_API_KEY", None)
     anthropic_api_key: Optional[str] = os.getenv("ANTHROPIC_API_KEY", None)
-    default_model: str = os.getenv("DEFAULT_AI_MODEL", "gemini-1.5-flash")
+    default_model: str = os.getenv("DEFAULT_AI_MODEL", "gemini-3.5-flash")
     timeout_seconds: int = int(os.getenv("AI_TIMEOUT_SECONDS", "60"))
 
 

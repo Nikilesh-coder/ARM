@@ -20,7 +20,7 @@ GitHub Repository
 ### Option A: Using `render.yaml` (Recommended Blueprint)
 1. In the Render Dashboard, click **New +** $\rightarrow$ **Blueprint**.
 2. Connect your GitHub repository.
-3. Render will automatically detect [`render.yaml`](file:///c:/Users/A9959/OneDrive/Desktop/ARM/render.yaml) and configure the `arm-backend` service.
+3. Render will automatically detect [`render.yaml`](render.yaml) and configure the `arm-backend` service.
 4. Fill in the required environment secrets when prompted.
 
 ### Option B: Manual Web Service Setup
@@ -64,7 +64,7 @@ Add the following environment variables in the Render Dashboard (**Environment**
 | `SUPABASE_SERVICE_ROLE_KEY` | `<your-service-role-key>` | Server-side only Supabase service role key |
 | `DATABASE_URL` | `postgresql://...` | Supabase PostgreSQL direct connection string |
 | `DEFAULT_AI_PROVIDER` | `gemini` | Primary AI text & structured logic engine |
-| `DEFAULT_AI_MODEL` | `gemini-2.5-flash` | Gemini model variant |
+| `DEFAULT_AI_MODEL` | `gemini-3.5-flash` | Gemini model variant |
 | `GEMINI_API_KEY` | `<your-gemini-api-key>` | Google AI Studio API key |
 | `DEFAULT_IMAGE_PROVIDER` | `xkiro` | Primary image generation provider |
 | `XKIRO_API_KEY` | `<your-xkiro-supernova-key>` | SenseNova / Supernova API key |
@@ -141,3 +141,25 @@ Once both services are deployed:
    - Sign up / Log in $\rightarrow$ Verify persistent session survives page refresh
    - Upload DOCX template $\rightarrow$ Verify template preservation and registration
    - Run Guided Report or quick test $\rightarrow$ Verify DOCX download works via production API URL
+
+## 5. Guided report release and quote handling
+
+Keep ENVIRONMENT set to production. Use private Supabase storage buckets. Verify signed-in downloads, account isolation and the storage policies with a dedicated test account before onboarding a department. New reports require the generating account. Older reports without verifiable ownership must be regenerated. Do not expose Supabase administrative operations in the public API.
+
+The Render blueprint defaults to gemini-3.5-flash and supports DEFAULT_AI_MODEL overrides. Confirm the selected model is enabled for the provider account. The detailed health endpoint exposes the first 12 characters of RENDER_GIT_COMMIT and the guided_drafts flag. Configuration alone does not verify provider quota or a successful model response.
+
+On /pricing a signed-in contact may request one-time college template setup. Each account keeps one current request in its Supabase Auth user metadata. Updating it replaces that account's previous inquiry. No new table or payment processor is required. This data is editable by the requester and must never be used as proof of payment, role or access.
+
+An authorized operator can review requests in the existing Supabase SQL editor. Keep the results private.
+
+```sql
+select email,
+       raw_user_meta_data -> 'arm_setup_request' ->> 'institution' as institution,
+       raw_user_meta_data -> 'arm_setup_request' ->> 'cohort' as cohort,
+       raw_user_meta_data -> 'arm_setup_request' ->> 'requested_at' as requested_at
+from auth.users
+where jsonb_typeof(raw_user_meta_data -> 'arm_setup_request') = 'object'
+order by requested_at desc;
+```
+
+Follow up manually about scope, fee and delivery before accepting an order. Use the email only for the requested quote. The site sends no notification, collects no payment and makes no automatic assignment of paid privileges.

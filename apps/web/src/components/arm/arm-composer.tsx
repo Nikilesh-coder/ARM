@@ -99,7 +99,7 @@ export function ArmComposer({
       };
     });
 
-    setAttachments((prev) => [...prev, ...newAttachments]);
+    setAttachments(newAttachments);
     // Reset file input
     if (fileInputRef.current) {
       fileInputRef.current.value = "";
@@ -135,7 +135,6 @@ export function ArmComposer({
       <input
         ref={fileInputRef}
         type="file"
-        multiple
         accept={fileFilter}
         className="hidden"
         onChange={handleFileChange}
@@ -216,44 +215,15 @@ export function ArmComposer({
                 <div className="absolute bottom-11 left-0 z-50 w-56 rounded-xl border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-950 p-1.5 shadow-2xl text-xs space-y-0.5">
                   <button
                     type="button"
-                    onClick={() => handleOpenFileSelector(".docx,.doc,.txt")}
+                    onClick={() => handleOpenFileSelector(".docx")}
                     className="w-full flex items-center gap-2.5 px-3 py-2 rounded-lg text-left text-zinc-700 dark:text-zinc-300 hover:text-zinc-900 dark:hover:text-white hover:bg-zinc-100 dark:hover:bg-zinc-900 transition-colors"
                   >
                     <FileText className="w-4 h-4 text-blue-500" />
-                    <span>Upload document (.docx)</span>
+                    <span>College template (.docx)</span>
                   </button>
-                  <button
-                    type="button"
-                    onClick={() => handleOpenFileSelector(".pdf")}
-                    className="w-full flex items-center gap-2.5 px-3 py-2 rounded-lg text-left text-zinc-700 dark:text-zinc-300 hover:text-zinc-900 dark:hover:text-white hover:bg-zinc-100 dark:hover:bg-zinc-900 transition-colors"
-                  >
-                    <FileText className="w-4 h-4 text-red-500" />
-                    <span>Upload PDF (.pdf)</span>
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => handleOpenFileSelector("image/*")}
-                    className="w-full flex items-center gap-2.5 px-3 py-2 rounded-lg text-left text-zinc-700 dark:text-zinc-300 hover:text-zinc-900 dark:hover:text-white hover:bg-zinc-100 dark:hover:bg-zinc-900 transition-colors"
-                  >
-                    <ImageIcon className="w-4 h-4 text-emerald-500" />
-                    <span>Upload image</span>
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => handleOpenFileSelector("video/*")}
-                    className="w-full flex items-center gap-2.5 px-3 py-2 rounded-lg text-left text-zinc-700 dark:text-zinc-300 hover:text-zinc-900 dark:hover:text-white hover:bg-zinc-100 dark:hover:bg-zinc-900 transition-colors"
-                  >
-                    <Video className="w-4 h-4 text-purple-500" />
-                    <span>Upload video</span>
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => handleOpenFileSelector("*")}
-                    className="w-full flex items-center gap-2.5 px-3 py-2 rounded-lg text-left text-zinc-700 dark:text-zinc-300 hover:text-zinc-900 dark:hover:text-white hover:bg-zinc-100 dark:hover:bg-zinc-900 transition-colors"
-                  >
-                    <FileCode className="w-4 h-4 text-amber-500" />
-                    <span>Upload other file (code/zip)</span>
-                  </button>
+                  <a href="/app/evidence" className="block px-3 py-2 hover:underline">
+                    Open the evidence locker
+                  </a>
                 </div>
               </>
             )}
