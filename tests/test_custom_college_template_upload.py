@@ -340,11 +340,17 @@ def test_5_report_generate_endpoint_with_custom_template(sample_college_template
     )
     assert gen_res.status_code == 200, gen_res.text
     body = gen_res.json()
-    assert body["status"] == "completed"
+    # This template has a fixed, compound name/registration field.
+    assert body["status"] == "completed_with_warnings"
+    assert any("roll number" in warning and "cover" in warning for warning in body["warnings"])
     assert os.path.exists(body["output_path"])
 
     # Verify output preserves geometry
     out_doc = docx.Document(body["output_path"])
+    text = "\n".join(p.text for p in out_doc.paragraphs)
+    assert "AI Based Attendance Management System" in text
+    assert "JOHN DOE" in text  # locked sample field is why the warning is required
+    assert "99.2%" not in text
     sec = out_doc.sections[0]
     assert round(sec.page_width.inches, 2) == 7.5
     assert round(sec.page_height.inches, 2) == 10.0

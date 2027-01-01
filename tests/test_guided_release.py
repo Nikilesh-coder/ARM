@@ -106,3 +106,12 @@ def test_guided_schema_and_evidence(production, monkeypatch):
     assert "Fabricated" not in str(result) and "Made up" not in str(result)
     assert "Add your own results" in str(result)
     assert client.post("/api/v1/reports/guided", json={**brief, "title": "  "}).status_code == 422
+
+
+@pytest.mark.parametrize("domain", ["irrigation", "attendance", "general"])
+def test_unmapped_slides_never_invent_sources_or_measurements(domain):
+    from apps.api.services.semantic_slide_mapper import semantic_slide_mapper
+    for heading in ["REFERENCES", "ABSTRACT", "RESULTS"]:
+        cue = semantic_slide_mapper.get_matter_replacement("Sample", heading, "Campus study", domain)
+        assert cue.startswith("[") and cue.endswith("]")
+        assert "%" not in cue

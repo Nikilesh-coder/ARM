@@ -1157,6 +1157,25 @@ class ReplacementEngineService:
             job_record["updated_at"] = datetime.now(timezone.utc).isoformat()
             return job_record
 
+        # Verify the actual file. Fixed labels and embedded text boxes can
+        # retain sample names even when the request included new values.
+        if is_custom_or_pres:
+            import docx
+            document = docx.Document(target_docx_path)
+            body_text = " ".join(" ".join(p.text for p in document.paragraphs).casefold().split())
+            missing = [
+                field.replace("_", " ") for field in ("student_name", "roll_number", "guide_name")
+                if clean_project_data.get(field)
+                and " ".join(str(clean_project_data[field]).casefold().split()) not in body_text
+            ]
+            if missing:
+                job_record["warnings"].insert(
+                    0, "Check the cover in Word. Could not confirm " + ", ".join(missing) +
+                    " in the main text. Fixed fields may still contain sample details."
+                )
+            if any(str(value).startswith("[") for value in merged_field_values.values() if isinstance(value, str)):
+                job_record["warnings"].append("Complete bracketed prompts and verify remaining sample text in Word.")
+
         job_record["preview_html"] = val_result["preview_html"]
         job_record["stats"] = val_result["stats"]
         job_record["docx_path"] = target_docx_path

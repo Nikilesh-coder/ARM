@@ -69,7 +69,7 @@ export function GeneratedDocumentCard({
             Draft ready for review
           </h3>
           <p className="text-xs text-amber-800 dark:text-amber-300 max-w-md mx-auto leading-relaxed">
-            {document.warnings?.join(" ") || "Review the draft and check the original template figures."} 0 replacement images were generated (external provider quota/fallback); original template visuals were preserved.
+            {document.warnings?.join(" ") || "Review the draft and check the original template figures."}
           </p>
         </div>
       ) : (

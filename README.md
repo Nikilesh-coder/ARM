@@ -34,7 +34,7 @@ Open http://localhost:3000. The API has a liveness check at `/health` and deploy
 The GitHub workflow builds the web app and runs the following focused tests without service secrets. For local offline runs, keep development credentials out of the root .env file.
 
 ```powershell
-.\.venv\Scripts\python.exe -m pytest -q tests/test_guided_release.py tests/test_ai_report_agent.py tests/test_report_editing_workflow.py tests/test_health.py
+.\.venv\Scripts\python.exe -m pytest -q tests/test_guided_release.py tests/test_ai_report_agent.py tests/test_report_editing_workflow.py tests/test_health.py tests/test_custom_college_template_upload.py tests/test_docx_package_preservation.py tests/test_docx_four_stages_preservation.py
 Set-Location apps/web
 npm run build
 ```
