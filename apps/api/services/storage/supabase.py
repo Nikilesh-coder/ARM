@@ -63,14 +63,15 @@ class SupabaseStorageProvider(StorageProvider):
         clean_path = path.lstrip("/")
         if self.client:
             try:
-                res = self.client.storage.from_(bucket).create_signed_url(clean_path, expires_in)
-                if isinstance(res, dict) and "signedURL" in res:
-                    return res["signedURL"]
-                if hasattr(res, "signed_url"):
-                    return res.signed_url
-            except Exception as e:
-                logger.warning(f"Error generating signed URL: {e}")
-        return f"{self.url}/storage/v1/object/sign/{bucket}/{clean_path}?token=mock_signed_token"
+                res = self.client.storage.from_(bucket).create_signed_url(
+                    clean_path, expires_in, {"download": "Project-draft.docx"}
+                )
+                url = res.get("signedURL") or res.get("signedUrl")
+                if url and self.url and url.startswith(self.url.rstrip("/") + "/storage/v1/object/sign/"):
+                    return url
+            except Exception:
+                logger.warning("Storage could not prepare a temporary download.")
+        raise RuntimeError("Storage download unavailable")
 
     def exists(self, bucket: str, path: str) -> bool:
         clean_path = path.lstrip("/")

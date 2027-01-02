@@ -148,6 +148,10 @@ Keep ENVIRONMENT set to production. Use private Supabase storage buckets. Verify
 
 The Render blueprint defaults to gemini-3.5-flash and supports DEFAULT_AI_MODEL overrides. Confirm the selected model is enabled for the provider account. The detailed health endpoint exposes the first 12 characters of RENDER_GIT_COMMIT and the guided_drafts flag. Configuration alone does not verify provider quota or a successful model response.
 
+Run `python -m unittest discover -s tests -p test_live_gemini.py -v` with `ARM_TEST_GEMINI_API_KEY` provided through the test environment. Require two passes with zero skips. These checks exercise structured section generation and claim extraction using synthetic prompts. The section check fails if the generator substitutes a fallback. The routine offline suite omits both calls when credentials are absent.
+
+Guided downloads compare the Word text against the preview. When the browser supports SHA-256, ARM checks the response against the API digest. Compare the saved file with the digest under **Verify saved file** using `Get-FileHash -Algorithm SHA256` or `sha256sum`. If a browser blocks local blob links, a signed-in owner can request a two-minute attachment link. Anyone holding that link can access the file until expiry. Keep links out of logs and support tickets.
+
 On /pricing a signed-in contact may request one-time college template setup. Each account keeps one current request in its Supabase Auth user metadata. Updating it replaces that account's previous inquiry. No new table or payment processor is required. This data is editable by the requester and must never be used as proof of payment, role or access.
 
 An authorized operator can review requests in the existing Supabase SQL editor. Keep the results private.
@@ -159,6 +163,7 @@ select email,
        raw_user_meta_data -> 'arm_setup_request' ->> 'requested_at' as requested_at
 from auth.users
 where jsonb_typeof(raw_user_meta_data -> 'arm_setup_request') = 'object'
+  and raw_user_meta_data -> 'arm_setup_request' ->> 'institution' not ilike 'ARM QA TEST%'
 order by requested_at desc;
 ```
 

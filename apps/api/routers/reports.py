@@ -14,7 +14,7 @@ from pathlib import Path
 from typing import Dict, Any, Optional, List
 from datetime import datetime, timezone
 from fastapi import APIRouter, HTTPException, Request, Depends
-from fastapi.responses import FileResponse
+from fastapi.responses import FileResponse, JSONResponse
 from pydantic import BaseModel, Field, StringConstraints
 from typing import Annotated
 
@@ -625,6 +625,26 @@ def generate_full_report(
         )
 
 
+@router.post("/{report_id}/direct-download")
+def direct_download(report_id: str, user=Depends(get_current_user_optional)):
+    """Offer a short-lived attachment for browsers that block blob downloads."""
+    from apps.api.services.storage import get_storage_provider, SupabaseStorageProvider
+
+    if not user:
+        raise HTTPException(status_code=401, detail="Please sign in.")
+    if not re.fullmatch(r"rep_[a-f0-9]{32}_[a-f0-9]{32}", report_id):
+        raise HTTPException(status_code=404, detail="No direct download for this file.")
+    check_report_access(report_id, user)
+    storage = get_storage_provider()
+    if not isinstance(storage, SupabaseStorageProvider):
+        raise HTTPException(status_code=503, detail="Use the standard download instead.")
+    try:
+        url = storage.get_signed_url(settings.storage.bucket_reports, f"{report_id}.docx", 120)
+    except RuntimeError:
+        raise HTTPException(status_code=503, detail="Use the standard download instead.") from None
+    return JSONResponse({"url": url}, headers={"Cache-Control": "private, no-store"})
+
+
 @router.get("/{report_id}/download")
 def download_generated_report(report_id: str, user=Depends(get_current_user_optional)):
     """
@@ -719,7 +739,8 @@ def download_generated_report(report_id: str, user=Depends(get_current_user_opti
         path=file_path,
         media_type=media_type,
         filename=out_filename,
-        headers={"Content-Disposition": f'attachment; filename="{out_filename}"'}
+        headers={"Content-Disposition": f'attachment; filename="{out_filename}"',
+                 "Cache-Control": "private, no-store", "X-Report-SHA256": served_sha}
     )
 
 

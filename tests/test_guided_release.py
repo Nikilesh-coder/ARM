@@ -3,6 +3,7 @@ from io import BytesIO
 from pathlib import Path
 from tempfile import TemporaryDirectory
 import json
+import hashlib
 import docx
 import httpx
 import pytest
@@ -63,6 +64,8 @@ def test_guided_docx_and_ownership(production):
     url = f"/api/v1/reports/{report}/download"
     download = client.get(url)
     assert download.status_code == 200
+    assert download.headers["x-report-sha256"] == hashlib.sha256(download.content).hexdigest()
+    assert "no-store" in download.headers["cache-control"]
     doc = docx.Document(BytesIO(download.content))
     text = "\n".join(p.text for p in doc.paragraphs)
     for value in ("Sam", "C-07", facts["observations"], facts["sources"][0], facts["proposed_solution"]):
@@ -77,6 +80,56 @@ def test_guided_docx_and_ownership(production):
     assert client.get(url).status_code == 403
     assert client.get("/api/v1/replacement/download/" + report).status_code == 403
     assert client.post(f"/api/v1/reports/{report}/edit", json={"instruction": "expand"}).status_code == 403
+
+
+def test_direct_attachment_is_owner_only_and_short_lived(production, monkeypatch):
+    from apps.api.core.report_access import new_report_id
+    from apps.api.services import storage as providers
+    from unittest.mock import Mock
+    provider = providers.SupabaseStorageProvider()
+    monkeypatch.setattr(providers, "get_storage_provider", lambda: provider)
+    sign = Mock(return_value="https://storage.example.invalid/report.docx")
+    monkeypatch.setattr(provider, "get_signed_url", sign)
+    report = new_report_id({"id": "alice"})
+    path = f"/api/v1/reports/{report}/direct-download"
+    assert client.post(path).status_code == 401
+    sign_in("bob")
+    assert client.post(path).status_code == 403
+    sign_in("alice")
+    assert client.post("/api/v1/reports/alias/direct-download").status_code == 404
+    sign.assert_not_called()
+    response = client.post(path)
+    assert response.status_code == 200
+    assert "no-store" in response.headers["cache-control"]
+    sign.assert_called_once_with(settings.storage.bucket_reports, report + ".docx", 120)
+    sign.side_effect = RuntimeError("temporary outage")
+    assert client.post(path).status_code == 503
+
+
+def test_signed_attachment_is_scoped_to_configured_storage(production, monkeypatch):
+    from apps.api.services.storage import SupabaseStorageProvider
+    from unittest.mock import Mock
+    provider = SupabaseStorageProvider()
+    provider.url = "https://test-storage.example"
+    cloud = Mock()
+    monkeypatch.setattr(db_manager, "_supabase_client", cloud)
+    sign = cloud.storage.from_.return_value.create_signed_url
+    sign.return_value = {"signedURL": "https://test-storage.example/storage/v1/object/sign/reports/file.docx"}
+    assert provider.get_signed_url("reports", "file.docx", 120) == sign.return_value["signedURL"]
+    sign.assert_called_once_with("file.docx", 120, {"download": "Project-draft.docx"})
+    sign.return_value = {"signedURL": "https://other.example/file"}
+    with pytest.raises(RuntimeError):
+        provider.get_signed_url("reports", "file.docx", 120)
+
+
+def test_gemini_answer_requires_complete_visible_parts():
+    from apps.api.services.ai.gemini import _answer
+    candidate = {"content": {"parts": [{"thought": True, "text": "omit"}, {"text": "first"}, {"text": " second"}]}}
+    assert _answer({"candidates": [candidate]}) == "first second"
+    with pytest.raises(ValueError):
+        _answer({"candidates": [{**candidate, "finishReason": "MAX_TOKENS"}]})
+    with pytest.raises(ValueError):
+        _answer({"candidates": [{"content": {"parts": [{"thought": True, "text": "omit"}]}}]})
 
 
 def test_guided_schema_and_evidence(production, monkeypatch):
