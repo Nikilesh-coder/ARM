@@ -1,6 +1,6 @@
 "use client";
 
-import { downloadWorkspaceFile } from "@/lib/api-client";
+import { ReportDownload } from "./report-download";
 
 import React, { useState } from "react";
 import {
@@ -9,7 +9,6 @@ import {
   ZoomOut,
   Maximize2,
   Minimize2,
-  Download,
   CheckCircle2,
   AlertTriangle,
   FileText,
@@ -17,7 +16,6 @@ import {
   ChevronRight,
   BookOpen,
 } from "lucide-react";
-import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { GeneratedDocument } from "./generated-document-card";
 
@@ -105,12 +103,7 @@ export function DocumentPreview({
             </button>
 
             {document.docxAvailable && document.docxDownloadUrl && (
-              <a onClick={downloadWorkspaceFile} href={document.docxDownloadUrl} download={document.fileName}>
-                <Button variant="primary" size="sm" className="text-xs">
-                  <Download className="w-3.5 h-3.5 mr-1" />
-                  Download
-                </Button>
-              </a>
+              <ReportDownload key={document.id + document.createdAt} report={document} compact />
             )}
 
             <button

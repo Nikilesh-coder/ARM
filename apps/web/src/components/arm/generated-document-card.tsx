@@ -1,11 +1,10 @@
 "use client";
 
-import { downloadWorkspaceFile } from "@/lib/api-client";
+import { ReportDownload } from "./report-download";
 
 import React from "react";
 import {
   FileText,
-  Download,
   Eye,
   CheckCircle2,
   AlertTriangle,
@@ -113,15 +112,8 @@ export function GeneratedDocumentCard({
         </div>
 
         {/* Action Buttons: Side-by-Side DOCX and Preview */}
-        <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 pt-1">
-          <a
-            onClick={downloadWorkspaceFile} href={document.docxDownloadUrl}
-            download={document.fileName}
-            className="py-2.5 px-3 rounded-xl border border-zinc-300 dark:border-zinc-700 bg-zinc-50 dark:bg-zinc-800 hover:bg-zinc-100 dark:hover:bg-zinc-750 text-xs font-semibold text-zinc-900 dark:text-white flex items-center justify-center gap-2 transition-colors cursor-pointer text-center"
-          >
-            <Download className="w-4 h-4 text-blue-500 shrink-0" />
-            Download .DOCX
-          </a>
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 pt-1 items-start">
+          <ReportDownload key={document.id + document.createdAt} report={document} />
           {onPreview && (
             <button
               type="button"
