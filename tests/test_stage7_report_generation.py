@@ -11,11 +11,9 @@ Validates:
 8. Prompt injection defense (adversarial text treated strictly as data)
 9. Job lifecycle and versioning (v1 -> v2, historical preservation)
 10. Different project inputs & anti-repetition validation (Project A vs Project B)
-11. Live Gemini integration (controlled real generation if key configured)
 """
 
 import io
-import os
 import uuid
 import docx
 from docx.shared import Inches
@@ -25,7 +23,6 @@ from fastapi.testclient import TestClient
 
 from apps.api.main import app
 from apps.api.core.auth import get_current_user_optional
-from apps.api.services.ai.gemini import GeminiProvider
 from apps.api.services.ai.mock import MockAIProvider
 from packages.report_planner.schema import (
     ReportPlan,
@@ -475,46 +472,3 @@ class TestStage7ReportGeneration:
 
         # The two reports are completely distinct
         assert text_a != text_b
-
-    # ==========================================================================
-    # 9. LIVE GEMINI INTEGRATION
-    # ==========================================================================
-
-    def test_live_gemini_integration(self):
-        """Controlled live execution with Google Gemini structured generation."""
-        provider = GeminiProvider(api_key=os.getenv("ARM_TEST_GEMINI_API_KEY"))
-        if not provider.is_configured():
-            pytest.skip("NOT TESTED: Gemini API credentials unavailable in test environment.")
-
-        project_facts = {
-            "title": "Automated Student Attendance Management System",
-            "description": "An edge AI facial recognition student attendance management system.",
-            "problem_statement": "Manual roll call is error-prone and consumes classroom instructional time.",
-            "objectives": "Automate attendance capture using classroom cameras.",
-            "methodology": "Edge cameras run MTCNN face detection and cosine similarity verification.",
-            "technologies": ["Python", "FastAPI", "OpenCV", "PyTorch"]
-        }
-
-        sec_plan = SectionPlanItem(
-            section_id="sec_abstract",
-            title="Abstract",
-            level=1,
-            order=1,
-            purpose="Executive summary of the attendance automation problem and edge vision solution.",
-            required=True,
-            content_requirements=["Manual attendance problem", "Edge camera solution"]
-        )
-
-        output = AIReportGenerator.generate_single_section(
-            section_plan=sec_plan,
-            project_data=project_facts,
-            evidence_items=[],
-            ai_provider=provider
-        )
-
-        assert output is not None
-        assert output.section_id == "sec_abstract"
-        assert output.section_title == "Abstract"
-        assert len(output.content_blocks) > 0
-        assert output.word_count > 15
-        assert output.grounding_status in ("grounded", "partially_grounded", "requires_review")

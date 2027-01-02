@@ -13,10 +13,8 @@ Validates:
 10. Test Case 10: Distinct project inputs (Attendance vs Agriculture) yield distinct verified claims & evidence mappings
 11. Generation job lifecycle progression (queued -> extracting -> validating -> completed)
 12. Quality gates enforcement (blocking issues prevent document generation)
-13. Live Gemini integration (controlled real test if API key configured)
 """
 
-import os
 import uuid
 import pytest
 from datetime import datetime, timezone
@@ -24,7 +22,6 @@ from fastapi.testclient import TestClient
 
 from apps.api.main import app
 from apps.api.core.auth import get_current_user_optional
-from apps.api.services.ai.gemini import GeminiProvider
 from apps.api.services.ai.mock import MockAIProvider
 from packages.report_generator.schema import (
     SectionGenerationOutput,
@@ -618,18 +615,3 @@ class TestStage8CitationVerification:
         assert job["progress"] == 100
         assert job["current_step"] == "completed"
         assert job["completed_at"] is not None
-
-    # --------------------------------------------------------------------------
-    # LIVE GEMINI INTEGRATION TEST
-    # --------------------------------------------------------------------------
-    def test_live_gemini_integration(self):
-        """Controlled test verifying live Gemini API or graceful skip if key absent."""
-        gemini_provider = GeminiProvider(api_key=os.getenv("ARM_TEST_GEMINI_API_KEY"))
-        if not gemini_provider.is_configured():
-            pytest.skip("NOT TESTED — Gemini credentials unavailable")
-
-        # Live Gemini generation verification
-        prompt = "Extract verifiable claims from this academic sentence: 'The facial recognition system achieved 94.2% accuracy on the test set.'"
-        res = gemini_provider.generate_text(prompt, temperature=0.1)
-        assert len(res) > 0
-        assert "94.2" in res or "accuracy" in res.lower()

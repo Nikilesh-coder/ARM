@@ -4,6 +4,7 @@ Implements AIProvider using Google Gemini API.
 """
 
 import json
+import re
 from typing import Optional, Type, TypeVar
 import httpx
 from pydantic import BaseModel
@@ -15,6 +16,18 @@ from apps.api.core.logging import get_logger
 logger = get_logger("ai.gemini")
 
 T = TypeVar("T", bound=BaseModel)
+
+
+def _answer(data: dict) -> str:
+    candidate = data["candidates"][0]
+    if candidate.get("finishReason", "STOP") != "STOP":
+        raise ValueError("Incomplete Gemini response")
+    text = "".join(part.get("text", "") for part in candidate["content"]["parts"]
+                   if not part.get("thought"))
+    text = re.sub(r"(?s)<thought>.*?</thought>", "", text).strip()
+    if not text:
+        raise ValueError("Missing Gemini response")
+    return text
 
 
 class GeminiProvider(AIProvider):
@@ -50,22 +63,17 @@ class GeminiProvider(AIProvider):
         if system_instruction:
             payload["systemInstruction"] = {"parts": [{"text": system_instruction}]}
 
-        import re
         with httpx.Client(timeout=30.0) as client:
             for model_name in candidate_models:
                 url = f"https://generativelanguage.googleapis.com/v1beta/models/{model_name}:generateContent"
                 try:
                     res = client.post(url, json=payload, headers={"x-goog-api-key": self.api_key})
                     if res.status_code == 200:
-                        data = res.json()
-                        raw_text = data["candidates"][0]["content"]["parts"][0]["text"]
-                        # Strip thought blocks or XML thinking tags
-                        cleaned = re.sub(r"(?s)<thought>.*?</thought>", "", raw_text).strip()
-                        return cleaned if cleaned else raw_text.strip()
+                        return _answer(res.json())
                     else:
-                        last_error = f"Model {model_name} HTTP {res.status_code}: {res.text}"
+                        last_error = f"Model {model_name} HTTP {res.status_code}"
                 except Exception as ex:
-                    last_error = str(ex)
+                    last_error = f"Model {model_name} {type(ex).__name__}"
 
         logger.error(f"Gemini generation error across models: {last_error}")
         raise AIProviderError(f"Gemini generation failed: {last_error}")
@@ -102,15 +110,13 @@ class GeminiProvider(AIProvider):
             }
         }
 
-        import re
         with httpx.Client(timeout=30.0) as client:
             for model_name in candidate_models:
                 url = f"https://generativelanguage.googleapis.com/v1beta/models/{model_name}:generateContent"
                 try:
                     res = client.post(url, json=payload, headers={"x-goog-api-key": self.api_key})
                     if res.status_code == 200:
-                        data = res.json()
-                        raw_json = data["candidates"][0]["content"]["parts"][0]["text"]
+                        raw_json = _answer(res.json())
                         clean_json = re.sub(r"^```json\s*", "", raw_json.strip())
                         clean_json = re.sub(r"\s*```$", "", clean_json)
                         parsed = json.loads(clean_json)
@@ -118,9 +124,9 @@ class GeminiProvider(AIProvider):
                             parsed = parsed[0]
                         return response_schema.model_validate(parsed)
                     else:
-                        last_error = f"Model {model_name} HTTP {res.status_code}: {res.text}"
+                        last_error = f"Model {model_name} HTTP {res.status_code}"
                 except Exception as ex:
-                    last_error = str(ex)
+                    last_error = f"Model {model_name} {type(ex).__name__}"
 
         logger.error(f"Gemini structured generation error across models: {last_error}")
         raise AIProviderError(f"Gemini structured generation failed: {last_error}")
