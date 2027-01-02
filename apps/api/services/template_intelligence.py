@@ -96,7 +96,7 @@ class TemplateIntelligenceService:
             if not template:
                 raise FileNotFoundError(f"Template {template_id} record not found.")
 
-            file_path = template.get("original_file_path") or template.get("storage_path")
+            file_path = template.get("storage_path") or template.get("original_file_path")
             file_type = template.get("file_type") or "docx"
             file_name = template.get("name") or template.get("file_name") or f"template.{file_type}"
 

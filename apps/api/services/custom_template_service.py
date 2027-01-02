@@ -998,7 +998,7 @@ class CustomTemplateService:
                     "name": record["name"],
                     "user_id": owner_id if len(owner_id) == 36 else None,
                     "owner_id": owner_id if len(owner_id) == 36 else None,
-                    "original_file_path": local_storage_path,
+                    "original_file_path": storage_rel_path,
                     "storage_path": storage_rel_path,
                     "file_type": "docx",
                     "file_size": len(file_bytes),

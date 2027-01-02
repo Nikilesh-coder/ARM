@@ -93,6 +93,9 @@ class TestStage2TemplateIngestion:
         storage_path = data["original_file_path"]
         assert storage_path.startswith(f"users/{self.user_a['id']}/projects/{self.project_a_id}/templates/")
         assert storage_path.endswith("/original.docx")
+        active = client.get(f"/api/v1/projects/{self.project_a_id}/template")
+        assert active.status_code == 200
+        assert active.json()["original_file_path"] == storage_path
 
         storage = get_storage_provider()
         stored_bytes = storage.download_file(settings.storage.bucket_templates, storage_path)

@@ -259,7 +259,7 @@ async def upload_project_template(
         "owner_id": db_user_id,
         "project_id": db_proj_id,
         "name": file.filename,
-        "original_file_path": local_docx_path,
+        "original_file_path": storage_path,
         "original_pdf_path": None,
         "storage_path": storage_path,
         "converted_docx_path": local_docx_path,
@@ -280,7 +280,14 @@ async def upload_project_template(
 
     if client:
         try:
-            res = client.table("templates").insert(template_record).execute()
+            # Local working paths are process-specific and are not database columns.
+            persistent_keys = (
+                "id", "user_id", "owner_id", "project_id", "name", "storage_path",
+                "original_file_path", "file_type", "file_size", "status",
+                "analysis_status", "is_locked", "created_at", "updated_at",
+            )
+            record = {key: template_record[key] for key in persistent_keys}
+            res = client.table("templates").insert(record).execute()
             if not res.data:
                 raise Exception("Empty insert response from database.")
         except Exception as e:
