@@ -64,8 +64,6 @@ app = FastAPI(
 @app.on_event("startup")
 def on_app_startup():
     ReportFileStorageService.initialize()
-    from apps.api.routers.health import start_release_checks
-    start_release_checks()
 
 # Register global exception handlers
 setup_exception_handlers(app)
