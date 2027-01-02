@@ -156,8 +156,10 @@ def test_download_specific_template_id_140ada3976a8():
     assert res.status_code == 200, f"Failed to download {target_id}: {res.text}"
 
     down_bytes = res.content
-    assert len(down_bytes) == 558982
-    expected_sha256 = "a0847c7ca9fe58783703b0200f8678cb2b4158d73da4a8165703ce21e42569c4"
+    from pathlib import Path
+    original, = Path(".storage/templates/users").glob(f"*/templates/{target_id}/*.docx")
+    assert len(down_bytes) == original.stat().st_size
+    expected_sha256 = hashlib.sha256(original.read_bytes()).hexdigest()
     assert hashlib.sha256(down_bytes).hexdigest() == expected_sha256
     print(f"\n[DOWNLOAD VERIFIED: {target_id}] Size: {len(down_bytes)}, SHA256: {expected_sha256}")
 

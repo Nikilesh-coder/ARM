@@ -584,12 +584,14 @@ class CustomTemplateService:
                 mapped_sec_key = None
                 if slide_heading:
                     h_upper = slide_heading.upper()
-                    if "OBJECTIVE" in h_upper:
+                    if h_upper in {"ABSTRACT", "INTRODUCTION", "METHODOLOGY", "RESULTS", "LIMITATIONS"}:
+                        mapped_sec_key = h_upper.lower()
+                    elif "OBJECTIVE" in h_upper:
                         mapped_sec_key = "objectives"
-                    elif "ADVANTAGE" in h_upper:
-                        mapped_sec_key = "advantages"
                     elif "DISADVANTAGE" in h_upper:
                         mapped_sec_key = "disadvantages"
+                    elif "ADVANTAGE" in h_upper:
+                        mapped_sec_key = "advantages"
                     elif "PROBLEM" in h_upper:
                         mapped_sec_key = "problems_observed"
                     elif "CONCLUSION" in h_upper:
@@ -1157,7 +1159,7 @@ class CustomTemplateService:
         # Verify ownership if user_id is provided and template is not a public preset
         if user_id and not template.get("is_institution_preset"):
             owner = template.get("owner_id") or template.get("user_id")
-            if owner and str(owner) != str(user_id) and owner != "usr_demo_student":
+            if str(owner) != str(user_id):
                 raise PermissionError("You do not have permission to access this college template.")
 
         return template
@@ -1265,7 +1267,7 @@ class CustomTemplateService:
 
         for t in _CUSTOM_TEMPLATES_STORE.values():
             owner = str(t.get("owner_id") or t.get("user_id") or "")
-            if t.get("is_institution_preset") or owner == user_key or owner == "usr_demo_student" or not user_id:
+            if t.get("is_institution_preset") or owner == user_key or not user_id:
                 results.append(t)
 
         return results

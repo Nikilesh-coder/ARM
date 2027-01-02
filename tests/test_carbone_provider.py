@@ -224,6 +224,7 @@ def test_execute_with_unconfigured_carbone_fails_safely():
     orig_key = os.environ.pop("CARBONE_API_KEY", None)
     try:
         payload = {
+            "template_id": "master",
             "project_data": {
                 "title": "Smart Power Telemetry",
                 "student_name": "Kasireddy Charishma",

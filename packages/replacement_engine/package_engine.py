@@ -231,7 +231,16 @@ class PackageLevelDocxEngine:
                 # Default mode: allow field_values excluding FIXED_ELEMENTS
                 allowed_fields = set(field_values.keys()) - set(FIXED_ELEMENTS)
 
+            # Apply canonical limits on the active OOXML path before expanding runs.
+            limits = {f["field_name"]: f.get("content_limits", {}) for f in CANONICAL_FIELDS} if field_mapping is None else {}
             for k, v in field_values.items():
+                rules = limits.get(k, {})
+                if isinstance(v, str) and rules.get("max_words"):
+                    words = v.split()
+                    if len(words) > rules["max_words"]:
+                        v = " ".join(words[:rules["max_words"]])
+                if isinstance(v, list) and rules.get("max_items"):
+                    v = v[:rules["max_items"]]
                 if k in FIXED_ELEMENTS:
                     continue
                 if allowed_fields is not None and k not in allowed_fields:

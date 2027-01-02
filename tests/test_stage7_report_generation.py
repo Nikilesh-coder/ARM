@@ -482,7 +482,7 @@ class TestStage7ReportGeneration:
 
     def test_live_gemini_integration(self):
         """Controlled live execution with Google Gemini structured generation."""
-        provider = GeminiProvider()
+        provider = GeminiProvider(api_key=os.getenv("ARM_TEST_GEMINI_API_KEY"))
         if not provider.is_configured():
             pytest.skip("NOT TESTED: Gemini API credentials unavailable in test environment.")
 

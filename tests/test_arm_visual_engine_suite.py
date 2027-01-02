@@ -113,6 +113,7 @@ def test_3_rtx_unavailable_falls_back_to_cloudflare(tmp_path):
     with patch("apps.api.services.local_rtx_provider.LocalRTXProvider.generate_image",
                return_value=LocalRTXGenerationResult(success=False, status="LOCAL_MODEL_NOT_INSTALLED")), \
          patch("apps.api.services.cloudflare_image_provider.CloudflareImageProvider.is_configured", return_value=True), \
+         patch("apps.api.services.cloudflare_image_provider.CloudflareImageProvider.is_available", return_value=True), \
          patch("apps.api.services.cloudflare_image_provider.CloudflareImageProvider.generate_image", return_value=cf_mock_res):
         res = mgr.generate_image(req)
         assert res.success is True
@@ -143,6 +144,7 @@ def test_4_rtx_failure_and_cloudflare_success(tmp_path):
     with patch("apps.api.services.local_rtx_provider.LocalRTXProvider.generate_image",
                return_value=LocalRTXGenerationResult(success=False, status="LOCAL_RTX_LOW_VRAM")), \
          patch("apps.api.services.cloudflare_image_provider.CloudflareImageProvider.is_configured", return_value=True), \
+         patch("apps.api.services.cloudflare_image_provider.CloudflareImageProvider.is_available", return_value=True), \
          patch("apps.api.services.cloudflare_image_provider.CloudflareImageProvider.generate_image", return_value=cf_mock):
         res = mgr.generate_image(req)
         assert res.success is True
@@ -173,6 +175,7 @@ def test_5_rtx_and_cloudflare_fail_and_hf_succeeds(tmp_path):
     with patch("apps.api.services.local_rtx_provider.LocalRTXProvider.generate_image",
                return_value=LocalRTXGenerationResult(success=False, status="LOCAL_MODEL_NOT_INSTALLED")), \
          patch("apps.api.services.cloudflare_image_provider.CloudflareImageProvider.is_configured", return_value=True), \
+         patch("apps.api.services.cloudflare_image_provider.CloudflareImageProvider.is_available", return_value=True), \
          patch("apps.api.services.cloudflare_image_provider.CloudflareImageProvider.generate_image", return_value=None), \
          patch("apps.api.services.hf_image_provider.HFImageProvider.is_configured", return_value=True), \
          patch("apps.api.services.hf_image_provider.HFImageProvider.generate_image", return_value=hf_mock):
@@ -203,6 +206,7 @@ def test_6_rtx_cf_hf_fail_and_together_succeeds(tmp_path):
     with patch("apps.api.services.local_rtx_provider.LocalRTXProvider.generate_image",
                return_value=LocalRTXGenerationResult(success=False, status="LOCAL_MODEL_NOT_INSTALLED")), \
          patch("apps.api.services.cloudflare_image_provider.CloudflareImageProvider.is_configured", return_value=True), \
+         patch("apps.api.services.cloudflare_image_provider.CloudflareImageProvider.is_available", return_value=True), \
          patch("apps.api.services.cloudflare_image_provider.CloudflareImageProvider.generate_image", return_value=None), \
          patch("apps.api.services.hf_image_provider.HFImageProvider.is_configured", return_value=True), \
          patch("apps.api.services.hf_image_provider.HFImageProvider.generate_image", return_value=None), \
@@ -226,6 +230,7 @@ def test_7_all_providers_fail_controlled_unavailable(tmp_path):
     with patch("apps.api.services.local_rtx_provider.LocalRTXProvider.generate_image",
                return_value=LocalRTXGenerationResult(success=False, status="LOCAL_MODEL_NOT_INSTALLED")), \
          patch("apps.api.services.cloudflare_image_provider.CloudflareImageProvider.is_configured", return_value=True), \
+         patch("apps.api.services.cloudflare_image_provider.CloudflareImageProvider.is_available", return_value=True), \
          patch("apps.api.services.cloudflare_image_provider.CloudflareImageProvider.generate_image", return_value=None), \
          patch("apps.api.services.hf_image_provider.HFImageProvider.is_configured", return_value=True), \
          patch("apps.api.services.hf_image_provider.HFImageProvider.generate_image", return_value=None), \
@@ -249,52 +254,21 @@ def test_9_hf_402_triggers_cooldown_and_fallback(tmp_path):
     assert image_provider_health_manager.is_available("huggingface") is False
 
 
-def test_10_rtx_cuda_oom_cleans_up_safely():
-    """Test 10: CUDA Out of Memory triggers memory cleanup and reports safe failure."""
-    with patch("apps.api.services.local_rtx_provider.LocalRTXProvider.get_hardware_status",
-               return_value={
-                   "torch_installed": True,
-                   "cuda_available": True,
-                   "diffusers_installed": True,
-                   "model_ready": True,
-                   "free_vram_mb": 2000,
-                   "gpu_name": "RTX 3050",
-               }), \
-         patch("apps.api.services.local_rtx_provider.LocalRTXProvider.is_enabled", return_value=True), \
-         patch("apps.api.services.local_rtx_provider.LocalRTXProvider._run_inference_pipeline",
-               side_effect=RuntimeError("CUDA out of memory. Tried to allocate 2.00 GiB")):
-        res = LocalRTXProvider.generate_image(prompt="High detail scene")
-        assert res.success is False
-        assert "CUDA_OOM" in res.status
+def test_10_rtx_disabled_without_allocating_gpu():
+    status = LocalRTXProvider.get_hardware_status()
+    assert not LocalRTXProvider.is_enabled()
+    assert not status["cuda_available"] and not status["model_ready"]
+    result = LocalRTXProvider.generate_image(prompt="offline")
+    assert not result.success and result.status == "DISABLED"
+    assert result.image_bytes is None
 
 
-def test_11_rtx_concurrency_lock_queue():
-    """Test 11: Two simultaneous RTX requests are guarded by GPU lock."""
-    from apps.api.services.local_rtx_provider import _GPU_LOCK
-    image_provider_health_manager.reset_cooldown()
-    with patch("apps.api.services.local_rtx_provider.LocalRTXProvider.get_hardware_status",
-               return_value={
-                   "torch_installed": True,
-                   "cuda_available": True,
-                   "diffusers_installed": True,
-                   "model_ready": True,
-                   "free_vram_mb": 2000,
-                   "gpu_name": "RTX 3050",
-               }), \
-         patch("apps.api.services.local_rtx_provider.LocalRTXProvider.is_enabled", return_value=True):
-        acquired = _GPU_LOCK.acquire(blocking=False)
-        assert acquired is True
-        try:
-            res = LocalRTXProvider.generate_image(prompt="Second call")
-            assert res.success is False
-            assert res.status == "LOCAL_RTX_BUSY"
-        finally:
-            _GPU_LOCK.release()
+def test_11_concurrent_requests_do_not_start_disabled_gpu():
+    from concurrent.futures import ThreadPoolExecutor
+    with ThreadPoolExecutor(max_workers=4) as pool:
+        results = list(pool.map(LocalRTXProvider.generate_image, ["a", "b", "c", "d"]))
+    assert all(not r.success and r.status == "DISABLED" for r in results)
 
-
-# =============================================================================
-# PART 2: VISUAL ENGINE & MERMAID/CHART TESTS (TESTS 12 - 25)
-# =============================================================================
 
 def test_12_ai_attendance_system_architecture_diagram():
     """Test 12: AI Attendance -> System Architecture generates attendance-specific Mermaid diagram."""

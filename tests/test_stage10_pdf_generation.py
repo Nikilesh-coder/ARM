@@ -621,12 +621,7 @@ class TestStage10PdfGeneration:
     # 16. MANDATORY TEST 18 — FULL API COMPILE & DOWNLOAD FLOW (Sec 25, 51)
     # --------------------------------------------------------------------------
     def test_api_compile_and_download_flow(self):
-        """
-        TEST 18: Full HTTP API workflow:
-        - POST /api/v1/projects/{pid}/report/compile-pdf
-        - GET /api/v1/projects/{pid}/report/pdf/jobs/{job_id}
-        - GET /api/v1/projects/{pid}/report/download-pdf
-        """
+        """Retired PDF routes must direct students to the supported Word format."""
         pid = str(uuid.uuid4())
         self._create_mock_environment(pid, "API End-to-End Pipeline Project")
 
@@ -635,22 +630,9 @@ class TestStage10PdfGeneration:
             f"/api/v1/projects/{pid}/report/compile-pdf",
             json={"version_number": 1}
         )
-        assert compile_resp.status_code == 200, compile_resp.text
-        data = compile_resp.json()
-        assert data["status"] == "completed"
-        assert data["page_count"] > 0
-        job_id = data["job_id"]
-
-        # 2. GET Job Status
-        job_resp = client.get(f"/api/v1/projects/{pid}/report/pdf/jobs/{job_id}")
-        assert job_resp.status_code == 200
-        job_data = job_resp.json()
-        assert job_data["status"] == "completed"
-        assert job_data["progress"] == 100
-
-        # 3. GET Download PDF
+        assert compile_resp.status_code == 400
+        assert "DOCX" in compile_resp.json()["detail"]
         download_resp = client.get(f"/api/v1/projects/{pid}/report/download-pdf?version_number=1")
-        assert download_resp.status_code == 200
-        assert download_resp.headers["content-type"] == "application/pdf"
-        assert 'attachment; filename="' in download_resp.headers.get("content-disposition", "")
-        assert download_resp.content.startswith(b"%PDF-")
+        assert download_resp.status_code == 400
+        assert "DOCX" in download_resp.json()["detail"]
+        assert "content-disposition" not in download_resp.headers

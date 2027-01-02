@@ -43,6 +43,9 @@ JAGADEESH_TPL = os.path.abspath(
 )
 
 
+pytestmark = pytest.mark.usefixtures("image_server")
+
+
 def test_1_all_14_visual_types_render_valid_images(tmp_path):
     """Verifies that every single one of the 14 visual types renders a valid image file."""
     print("\n--- TEST 1: Render All 14 Visual Types ---")

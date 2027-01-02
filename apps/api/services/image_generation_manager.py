@@ -234,9 +234,16 @@ class ImageGenerationManager:
         else:
             self._report_history.clear()
 
+    @staticmethod
+    def _cache_filename(cache_key: str) -> str:
+        # Avoid MAX_PATH on Windows with long profile and sandbox directories.
+        if os.name == "nt":
+            return cache_key.rsplit(":", 1)[-1][:32]
+        return cache_key.replace(":", "_")
+
     def _get_from_cache(self, req: ImageGenerationRequest) -> Optional[ImageGenerationResponse]:
         cache_key = self._compute_cache_key(req)
-        safe_name = cache_key.replace(":", "_")
+        safe_name = self._cache_filename(cache_key)
         img_file = os.path.join(self.cache_dir, f"{safe_name}.png")
         meta_file = os.path.join(self.cache_dir, f"{safe_name}.json")
 
@@ -311,7 +318,7 @@ class ImageGenerationManager:
         sha256: str,
     ) -> str:
         cache_key = self._compute_cache_key(req)
-        safe_name = cache_key.replace(":", "_")
+        safe_name = self._cache_filename(cache_key)
         img_file = os.path.join(self.cache_dir, f"{safe_name}.png")
         meta_file = os.path.join(self.cache_dir, f"{safe_name}.json")
 

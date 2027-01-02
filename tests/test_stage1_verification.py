@@ -14,17 +14,15 @@ import re
 import uuid
 import psycopg2
 from psycopg2.extras import RealDictCursor
-from dotenv import load_dotenv
+import pytest
 from fastapi.testclient import TestClient
 
 from apps.api.main import app
 from apps.api.core.auth import get_current_user_optional
 
-load_dotenv()
+from isolated_postgres import DB_URL
 
-DB_URL = os.environ.get("DATABASE_URL")
-if not DB_URL:
-    raise ValueError("DATABASE_URL is not set in environment.")
+pytestmark = pytest.mark.usefixtures("migrated_database")
 
 client = TestClient(app)
 
@@ -432,7 +430,6 @@ def test_secret_exposure_in_frontend():
         re.compile(r"SUPABASE_SERVICE_ROLE_KEY\s*=\s*['\"][A-Za-z0-9_\-\.]{20,}['\"]"),
         re.compile(r"GEMINI_API_KEY\s*=\s*['\"][A-Za-z0-9_\-]{20,}['\"]"),
         re.compile(r"DATABASE_URL\s*=\s*['\"]postgresql:\/\/[^'\"]+:[^'\"]+@[^'\"]+['\"]"),
-        re.compile(r"Nikki%40nikki12")  # Specific db password check
     ]
 
     scanned_extensions = (".ts", ".tsx", ".js", ".json", ".html")
@@ -452,5 +449,6 @@ def test_secret_exposure_in_frontend():
                         for pattern in sensitive_patterns:
                             match = pattern.search(content)
                             assert match is None, f"SECURITY LEAK: Found secret in frontend file: {file_path}"
-                except Exception:
-                    pass
+                except FileNotFoundError:
+                    # Next may replace an artifact during a concurrent build.
+                    continue

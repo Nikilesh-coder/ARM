@@ -150,12 +150,11 @@ def separate_title_and_research_query(
     if is_conversational and not effective_query:
         effective_query = title_candidate
 
-    # Clean the title candidate
-    cleaned_title = extract_clean_academic_title(title_candidate)
+    # Keep complete project titles verbatim, including acronyms and subtitle punctuation.
+    if not is_conversational and (project_title or len(title_candidate.split()) >= 8):
+        return title_candidate.strip('"“”'), effective_query or None
 
-    # If project_title was passed explicitly and isn't conversational, prefer it
-    if project_title and not CONVERSATIONAL_PREFIX_PATTERN.match(project_title):
-        clean_passed = extract_clean_academic_title(project_title)
-        return clean_passed, (effective_query or None)
+    # Clean a short topic or a conversational prompt
+    cleaned_title = extract_clean_academic_title(title_candidate)
 
     return cleaned_title, (effective_query or None)

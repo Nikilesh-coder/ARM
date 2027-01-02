@@ -381,8 +381,12 @@ def regenerate_project_report(
 ):
     """Triggers in-place template replacement regeneration for this project."""
     project = _verify_project_ownership(project_id, user)
+    from apps.api.core.report_access import check_template_access, new_report_id
     from apps.api.services.replacement_engine_service import replacement_engine_service
+
+    check_template_access(project.get("template_id"), user)
     return replacement_engine_service.execute_replacement(
+        job_id=new_report_id(user),
         project_id=project_id,
         template_id=project.get("template_id"),
         project_data=project,

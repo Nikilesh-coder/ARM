@@ -13,12 +13,13 @@ from dotenv import load_dotenv
 # Locate workspace root and .env file
 WORKSPACE_ROOT = Path(__file__).resolve().parent.parent.parent.parent
 ENV_FILE = WORKSPACE_ROOT / ".env"
-load_dotenv(ENV_FILE, override=True)
+if os.getenv("ENVIRONMENT") != "test":
+    load_dotenv(ENV_FILE, override=False)
 
 
 class StorageSettings(BaseModel):
     provider: str = os.getenv("STORAGE_PROVIDER", "local")  # 'local' or 'supabase'
-    local_dir: str = str(WORKSPACE_ROOT / ".storage")
+    local_dir: str = os.getenv("ARM_STORAGE_DIR", str(WORKSPACE_ROOT / ".storage"))
     bucket_templates: str = os.getenv("STORAGE_BUCKET_TEMPLATES", "templates")
     bucket_evidence: str = os.getenv("STORAGE_BUCKET_EVIDENCE", "evidence")
     bucket_reports: str = os.getenv("STORAGE_BUCKET_REPORTS", "reports")

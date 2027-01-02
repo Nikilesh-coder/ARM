@@ -24,6 +24,9 @@ client = TestClient(app)
 JAGADEESH_TPL_ID = "0484aecb-dbc1-4671-a388-0f820124ca0e"
 
 
+pytestmark = pytest.mark.usefixtures("image_server")
+
+
 def test_1_zero_change_generation_and_download_flow():
     """
     Test 1: Zero-change generation returns exact template copy and valid report_id.

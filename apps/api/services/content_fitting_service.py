@@ -267,6 +267,10 @@ class ContentFittingService:
                         min_words_per_item = max(3, int(avg_words * 0.75))
                         min_chars_per_item = max(15, int(avg_chars * 0.75))
 
+                        # A short text-only bullet can use the rest of its line.
+                        if not has_adjacent_image and 6 <= avg_words <= 10:
+                            max_words_per_item = max(max_words_per_item, min(10, physical_max_words))
+                            max_chars_per_item = max(max_chars_per_item, min(72, physical_max_chars))
                         if has_adjacent_image:
                             max_words_per_item = min(max_words_per_item, 9)
                             max_chars_per_item = min(max_chars_per_item, 65)
@@ -328,10 +332,10 @@ class ContentFittingService:
                         target_words = int((min_words + max_words) / 2)
                     else:
                         # Standard slide paragraph: tightly bounded to template capacity
-                        min_words = max(10, int(orig_words * 0.80))
-                        max_words = max(orig_words, min(int(orig_words * 1.02), orig_words + 3))
-                        min_chars = max(60, int(orig_chars * 0.80))
-                        max_chars = max(orig_chars, min(int(orig_chars * 1.02), orig_chars + 15))
+                        max_words = max(orig_words, min(10, physical_max_words), min(int(orig_words * 1.02), orig_words + 3))
+                        min_words = min(max_words, max(3, int(orig_words * 0.80)))
+                        max_chars = max(orig_chars, min(72, physical_max_chars), min(int(orig_chars * 1.02), orig_chars + 15))
+                        min_chars = min(max_chars, max(15, int(orig_chars * 0.80)))
                         target_words = int((min_words + max_words) / 2)
                 elif area_category == "large":
                     # Large area: Full academic chapter or major section (e.g. 45-60 sq in)
@@ -639,11 +643,11 @@ class ContentFittingService:
         # 2. Compute Initial Generated Content Length
         initial_words = sum(
             len(str(v).split()) if isinstance(v, str) else sum(len(str(x).split()) for x in v)
-            for k, v in generated_content.items() if k != "project_title" and v is not None
+            for k, v in generated_content.items() if k != "project_title" and isinstance(v, (str, list, tuple))
         )
         initial_chars = sum(
             len(str(v)) if isinstance(v, str) else sum(len(str(x)) for x in v)
-            for k, v in generated_content.items() if k != "project_title" and v is not None
+            for k, v in generated_content.items() if k != "project_title" and isinstance(v, (str, list, tuple))
         )
 
         # 3. Compute Primary Available Content Area Description
@@ -822,11 +826,11 @@ class ContentFittingService:
         if has_fit_issue:
             adjusted_words = sum(
                 len(str(v).split()) if isinstance(v, str) else sum(len(str(x).split()) for x in v)
-                for k, v in fitted.items() if k != "project_title" and v is not None
+                for k, v in fitted.items() if k != "project_title" and isinstance(v, (str, list, tuple))
             )
             adjusted_chars = sum(
                 len(str(v)) if isinstance(v, str) else sum(len(str(x)) for x in v)
-                for k, v in fitted.items() if k != "project_title" and v is not None
+                for k, v in fitted.items() if k != "project_title" and isinstance(v, (str, list, tuple))
             )
             print(f"[ARM CONTENT]\nAdjusted Fitted Content Length: {adjusted_words} words ({adjusted_chars} chars)\n")
             print("[ARM CONTENT]\nFit Status: PASS\n")

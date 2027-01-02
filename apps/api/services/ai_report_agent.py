@@ -114,20 +114,7 @@ class PromptManager:
 
             prompt_parts.append(f"- \"{name}\" (type: {ftype}, section: {sec}, {req}){limit_str}")
 
-        prompt_parts.append("\n### MANDATORY JSON FORMAT")
-        prompt_parts.append(
-            "Respond ONLY with a valid JSON object matching the exact keys above. Example structure:\n"
-            "{\n"
-            '  "project_title": "...",\n'
-            '  "introduction": "...",\n'
-            '  "objectives": ["...", "..."],\n'
-            '  "methodology": "...",\n'
-            '  "technologies": ["...", "..."],\n'
-            '  "results": "...",\n'
-            '  "conclusion": "..."\n'
-            "}"
-        )
-
+        prompt_parts.append("Return a single JSON object with exactly the listed fields. Use plain text without Markdown.")
         return "\n".join(prompt_parts)
 
 
@@ -137,7 +124,8 @@ class AIReportAgentService:
     def __init__(self):
         # API Configuration through environment variables
         self.api_key: Optional[str] = os.getenv("GEMINI_API_KEY") or settings.ai.gemini_api_key
-        self.provider: str = os.getenv("DEFAULT_AI_PROVIDER", "gemini").lower()
+        self.provider = (os.getenv("ARM_DRAFT_PROVIDER") or settings.ai.default_provider).lower()
+        self.local_model = os.getenv("ARM_OLLAMA_MODEL", "gemma3:4b")
         self.default_model: str = settings.ai.default_model
         self.timeout_seconds: int = int(os.getenv("AI_TIMEOUT_SECONDS", "60"))
         self.max_output_tokens: int = int(os.getenv("AI_MAX_OUTPUT_TOKENS", "8192"))
@@ -255,7 +243,11 @@ class AIReportAgentService:
         model_used = "fallback_engine"
         generation_error: Optional[str] = None
 
-        if self._is_api_ready() and self.provider != "mock":
+        if self.provider == "ollama":
+            raw_content, model_used, generation_error = self._call_local_model(
+                system_instruction, user_prompt, fields_to_use
+            )
+        elif self._is_api_ready() and self.provider == "gemini":
             raw_content, model_used, generation_error = self._call_llm_with_retry(
                 system_instruction=system_instruction,
                 user_prompt=user_prompt,
@@ -325,6 +317,36 @@ class AIReportAgentService:
             error=generation_error,
         )
 
+    def _call_local_model(self, instruction, prompt, fields):
+        """Optional local inference. Never forward local briefs to a cloud fallback."""
+        properties = {
+            f["field_name"]: ({"type": "array", "items": {"type": "string"}, "maxItems": 5}
+                              if f.get("field_type") == "list" else {"type": "string"})
+            for f in fields if f.get("field_name") and f.get("field_type") != "image"
+        }
+        payload = {
+            "model": self.local_model,
+            "stream": False,
+            "messages": [
+                {"role": "system", "content": instruction},
+                {"role": "user", "content": prompt},
+            ],
+            "format": {"type": "object", "properties": properties, "required": list(properties)},
+            "options": {"temperature": self.temperature, "num_predict": min(4096, self.max_output_tokens)},
+        }
+        try:
+            with httpx.Client(trust_env=False, timeout=self.timeout_seconds) as client:
+                response = client.post("http://127.0.0.1:11434/api/chat", json=payload)
+                response.raise_for_status()
+                data = response.json()
+                if data.get("done") and data.get("done_reason") != "length":
+                    content = json.loads(data["message"]["content"])
+                    if isinstance(content, dict) and properties and all(content.get(k) for k in properties):
+                        return content, "ollama/" + self.local_model, None
+        except (httpx.HTTPError, ValueError, KeyError, AttributeError, TypeError):
+            logger.warning("Local drafting provider unavailable or invalid response.")
+        return {}, "none", "Local model did not complete the draft."
+
     def _call_llm_with_retry(
         self,
         system_instruction: str,
@@ -380,7 +402,9 @@ class AIReportAgentService:
                             parsed = self._extract_json("".join(
                                 part.get("text", "") for part in parts if not part.get("thought")
                             ))
-                            if candidate.get("finishReason", "STOP") == "STOP" and parsed and properties.keys() & parsed.keys():
+                            if (candidate.get("finishReason", "STOP") == "STOP" and parsed
+                                    and properties.keys() & parsed.keys()
+                                    and all(parsed.get(key) for key in payload["generationConfig"]["responseSchema"]["required"])):
                                 return parsed, model_name, None
                             last_error = "Incomplete structured response."
                             break
@@ -449,6 +473,8 @@ class AIReportAgentService:
             evidence_assets=evidence_list
         )
 
+        if input_dto.project_description:
+            dataset["abstract"] = input_dto.project_description
         output: Dict[str, Any] = {}
         for f in template_fields:
             name = f.get("field_name")

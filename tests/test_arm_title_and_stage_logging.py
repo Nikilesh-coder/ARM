@@ -19,6 +19,9 @@ from apps.api.main import app
 client = TestClient(app)
 
 
+pytestmark = pytest.mark.usefixtures("image_server")
+
+
 def test_1_conversational_title_extraction():
     # Test conversational query cleaning
     assert extract_clean_academic_title("give an report on Ai based irrigation") == "AI Based Irrigation System"

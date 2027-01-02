@@ -155,6 +155,9 @@ CANONICAL_SLIDES = [
 ]
 
 
+pytestmark = pytest.mark.usefixtures("image_server")
+
+
 def test_1_slide_understanding_and_purpose_detection_all_12_slides():
     """
     TEST 1:

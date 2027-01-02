@@ -292,22 +292,10 @@ function LoginFormContent() {
     }
   };
 
-  const handleQuickDemoFill = (demoName: string) => {
-    setEmail(`${demoName.toLowerCase()}@university.edu`);
-    setPassword("AcademicReport2026!");
-    if (typeof window !== "undefined") {
-      localStorage.setItem("arm_user_name", demoName);
-    }
-    setValidationError(null);
-    setAuthError(null);
-    setIsEmailUnconfirmed(false);
-  };
-
   if (showPersonalizedWelcome) {
     return <PersonalizedWelcome userName={resolvedName} destinationUrl="/app" />;
   }
 
-  // View: Recovery Mode (Set New Password)
   if (isRecoveryMode) {
     return (
       <div className="min-h-screen bg-white dark:bg-black text-zinc-900 dark:text-zinc-100 flex flex-col justify-between transition-colors duration-300">
@@ -556,26 +544,7 @@ function LoginFormContent() {
               </Button>
             </form>
 
-            {/* Quick Demo Fill Buttons for Testing */}
-            <div className="pt-2 text-center space-y-1">
-              <span className="text-[10px] text-zinc-500 uppercase tracking-wider block font-mono">Quick test presets:</span>
-              <div className="flex justify-center gap-2">
-                <button
-                  type="button"
-                  onClick={() => handleQuickDemoFill("SaiNikilesh")}
-                  className="text-[11px] font-mono px-2 py-1 rounded bg-zinc-100 dark:bg-zinc-900 text-zinc-700 dark:text-zinc-300 hover:text-zinc-900 dark:hover:text-white border border-zinc-200 dark:border-zinc-800 transition-colors"
-                >
-                  SaiNikilesh
-                </button>
-                <button
-                  type="button"
-                  onClick={() => handleQuickDemoFill("Rahul")}
-                  className="text-[11px] font-mono px-2 py-1 rounded bg-zinc-100 dark:bg-zinc-900 text-zinc-700 dark:text-zinc-300 hover:text-zinc-900 dark:hover:text-white border border-zinc-200 dark:border-zinc-800 transition-colors"
-                >
-                  Rahul
-                </button>
-              </div>
-            </div>
+
 
             <div className="pt-4 border-t border-zinc-200 dark:border-zinc-900 text-center text-xs text-zinc-500 dark:text-zinc-400">
               Don&apos;t have an account?{" "}

@@ -59,15 +59,8 @@ class ReplacementEngineService:
     """
 
     def __init__(self):
-        self.default_template_path = os.path.abspath(
-            os.path.join(os.path.dirname(__file__), "../../../.storage/templates/master_college_template.docx")
-        )
-        if not os.path.exists(self.default_template_path):
-            fallback_web = os.path.abspath(
-                os.path.join(os.path.dirname(__file__), "../../../apps/web/public/Project_Report_Final_IEEE.docx")
-            )
-            if os.path.exists(fallback_web):
-                self.default_template_path = fallback_web
+        from .template_resolver import get_master_template_path
+        self.default_template_path = get_master_template_path()
 
     def get_job_status(self, job_id: str) -> Optional[Dict[str, Any]]:
         """Retrieves real-time status and audit progression for a replacement job."""
@@ -479,7 +472,12 @@ class ReplacementEngineService:
         facts["sources"] = proj_info.get("sources") or []
 
         # Check if caller wants a full academic report generation vs targeted field substitution
-        is_targeted_only = (allowed_replace_fields is not None) and not any(
+        # A slide deck can have only slide_N fields and no canonical chapters.
+        # Only an explicit field restriction should disable whole-document synthesis.
+        has_field_restriction = bool(proj_info.get("allowed_fields")) or any(
+            phrase in instr_lower for phrase in ("only replace", "replace only", "just replace")
+        )
+        is_targeted_only = has_field_restriction and (allowed_replace_fields is not None) and not any(
             sec in allowed_replace_fields for sec in ("introduction", "methodology", "objectives", "objectives_1", "results", "conclusion", "abstract")
         )
 

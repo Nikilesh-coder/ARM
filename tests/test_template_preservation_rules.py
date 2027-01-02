@@ -209,6 +209,7 @@ def test_reports_generate_endpoint_uses_replacement_engine():
     """
     payload = {
         "title": "Autonomous Drone Navigation via Edge Compute",
+        "template_id": "master",
         "project_type": "Capstone Project",
         "student_name": "Kasireddy Charishma",
         "roll_no": "25BFA02L13",
@@ -222,11 +223,12 @@ def test_reports_generate_endpoint_uses_replacement_engine():
     assert res.status_code == 200
     data = res.json()
 
-    assert data["status"] == "completed"
-    assert data["state"] == "COMPLETED"
+    assert data["status"] == "completed_with_warnings"
+    assert data["state"] == "COMPLETED_WITH_WARNINGS"
+    assert data["warnings"]
     assert "report_id" in data
     assert "download_url" in data
-    assert "pdf_download_url" in data
+    assert data.get("pdf_download_url") is None
     assert data["fields_replaced"] >= 5
     assert len(data["preview_sections"]) > 0
 

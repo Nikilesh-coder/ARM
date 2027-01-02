@@ -378,9 +378,9 @@ class TestStage3TemplateIntelligence:
         analysis_1 = client.get(f"/api/v1/projects/{self.project_a_id}/templates/{self.template_a_id}/analysis").json()
         assert analysis_1["status"] == "completed"
         
-        # 2. Upload replacement PDF template
-        pdf_stream = build_synthetic_academic_pdf()
-        files = {"file": ("revised_format.pdf", pdf_stream, "application/pdf")}
+        # 2. Upload replacement DOCX template
+        replacement = build_synthetic_academic_docx()
+        files = {"file": ("revised_format.docx", replacement, "application/vnd.openxmlformats-officedocument.wordprocessingml.document")}
         res_upload_2 = client.post(f"/api/v1/projects/{self.project_a_id}/templates/upload", files=files)
         assert res_upload_2.status_code == 200
         template_2_id = res_upload_2.json()["template_id"]

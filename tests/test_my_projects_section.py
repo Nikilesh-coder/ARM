@@ -182,7 +182,7 @@ def test_delete_project_action(user_alpha_headers):
     assert res_get.status_code == 404
 
 
-def test_regenerate_project_action(user_alpha_headers):
+def test_regenerate_project_action(user_alpha_headers, user_beta_headers):
     """
     Verifies the Regenerate action:
     Triggers template replacement for the target project.
@@ -192,6 +192,7 @@ def test_regenerate_project_action(user_alpha_headers):
         headers=user_alpha_headers,
         json={
             "title": "Autonomous Drone Pathfinding",
+            "template_id": "master",
             "description": "Real-time navigation algorithm on constrained hardware.",
         },
     )
@@ -204,3 +205,16 @@ def test_regenerate_project_action(user_alpha_headers):
     regen_data = res_regen.json()
     assert regen_data["state"] in ("COMPLETED", "REPLACING", "VALIDATING")
     assert regen_data["project_id"] == proj_id
+    path = f"/api/v1/replacement/download/{regen_data['job_id']}"
+    document = client.get(path, headers=user_alpha_headers)
+    assert document.status_code == 200 and document.content.startswith(b"PK")
+    assert client.get(path, headers=user_beta_headers).status_code == 403
+
+
+def test_regenerate_project_checks_selected_template(user_alpha_headers):
+    res = client.post("/api/v1/projects", headers=user_alpha_headers, json={
+        "title": "Invalid template reference", "template_id": "unknown-template",
+    })
+    assert res.status_code == 200
+    path = f"/api/v1/projects/{res.json()['id']}/regenerate"
+    assert client.post(path, headers=user_alpha_headers).status_code == 404

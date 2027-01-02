@@ -20,6 +20,7 @@ from typing import Annotated
 
 from apps.api.core.database import db_manager
 from apps.api.core.report_access import check_report_access, check_template_access, new_report_id
+from apps.api.core.config import settings
 from apps.api.core.auth import get_current_user_optional
 from apps.api.schemas.report import ReportPlanRequestDTO, ReportPlanResponseDTO, SectionPlanDTO
 from apps.api.services.document.generator import create_full_academic_report
@@ -670,6 +671,8 @@ def download_generated_report(report_id: str, user=Depends(get_current_user_opti
     print(trace_log, flush=True)
 
     if not docx_exists:
+        if settings.environment == "production":
+            raise HTTPException(status_code=404, detail="Report unavailable. Reopen the project or generate a new draft.")
         if res.get("status") == "FAILED":
             err_reason = res.get("error_reason") or meta.get("error_reason", "Generation failed")
             logger.error(f"[REPORT-DOWNLOAD-FAILED] Generation failed for ID '{report_id}': {err_reason}")

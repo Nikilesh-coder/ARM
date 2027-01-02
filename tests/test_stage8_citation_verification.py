@@ -624,7 +624,7 @@ class TestStage8CitationVerification:
     # --------------------------------------------------------------------------
     def test_live_gemini_integration(self):
         """Controlled test verifying live Gemini API or graceful skip if key absent."""
-        gemini_provider = GeminiProvider()
+        gemini_provider = GeminiProvider(api_key=os.getenv("ARM_TEST_GEMINI_API_KEY"))
         if not gemini_provider.is_configured():
             pytest.skip("NOT TESTED — Gemini credentials unavailable")
 

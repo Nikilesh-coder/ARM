@@ -8,11 +8,54 @@ import os
 import json
 import hashlib
 from typing import Optional, Tuple
+from apps.api.core.config import settings
 from apps.api.core.logging import get_logger
 
 logger = get_logger("service.template_resolver")
 
-DEFAULT_MASTER_TEMPLATE_PATH = os.path.abspath(".storage/templates/master_college_template.docx")
+DEFAULT_MASTER_TEMPLATE_PATH = os.path.join(settings.storage.local_dir, "templates", "master_college_template.docx")
+
+
+def get_master_template_path() -> str:
+    """Prefer an installed master. Build a neutral preset on a clean deployment."""
+    if os.path.isfile(DEFAULT_MASTER_TEMPLATE_PATH):
+        return DEFAULT_MASTER_TEMPLATE_PATH
+
+    from tempfile import NamedTemporaryFile
+    from docx import Document
+    from docx.shared import Pt
+    from .master_template_service import CANONICAL_FIELDS
+
+    doc = Document()
+    doc.styles["Normal"].font.name = "Times New Roman"
+    doc.styles["Normal"].font.size = Pt(12)
+    section = doc.sections[0]
+    section.header.paragraphs[0].text = "ACADEMIC PROJECT REPORT"
+    section.footer.paragraphs[0].text = "Draft for review"
+    for field in CANONICAL_FIELDS:
+        key = field["field_name"]
+        if key == "project_title":
+            doc.add_heading(field["placeholder_identifier"], 0)
+            continue
+        if key == "introduction":
+            doc.add_page_break()
+        if key == "image_1":
+            doc.add_heading("Figures", 1)
+        if field["field_type"] != "image":
+            doc.add_heading(field["field_label"], 2)
+        doc.add_paragraph(field["placeholder_identifier"])
+
+    folder = os.path.dirname(DEFAULT_MASTER_TEMPLATE_PATH)
+    os.makedirs(folder, exist_ok=True)
+    with NamedTemporaryFile(dir=folder, suffix=".tmp", delete=False) as tmp:
+        path = tmp.name
+    try:
+        doc.save(path)
+        os.replace(path, DEFAULT_MASTER_TEMPLATE_PATH)
+    finally:
+        if os.path.exists(path):
+            os.unlink(path)
+    return DEFAULT_MASTER_TEMPLATE_PATH
 
 
 def _validate_resolved_template(resolved_path: str, template_id: str) -> str:
@@ -61,7 +104,6 @@ def resolve_selected_template_path(template_id: Optional[str] = None) -> Tuple[s
         (template_docx_path, resolved_template_id)
     """
     from fastapi import HTTPException
-    from apps.api.core.config import settings
     from apps.api.services.storage import get_storage_provider
     from apps.api.core.database import db_manager
 
@@ -77,12 +119,7 @@ def resolve_selected_template_path(template_id: Optional[str] = None) -> Tuple[s
 
     # 2. Master College Template Presets
     if tid in ("00000000-0000-0000-0000-000000000001", "master-college-template", "master", "master_template"):
-        if os.path.exists(DEFAULT_MASTER_TEMPLATE_PATH):
-            return _validate_resolved_template(DEFAULT_MASTER_TEMPLATE_PATH, tid), "00000000-0000-0000-0000-000000000001"
-        fallback_web = os.path.abspath("apps/web/public/Project_Report_Final_IEEE.docx")
-        if os.path.exists(fallback_web):
-            return _validate_resolved_template(fallback_web, tid), "00000000-0000-0000-0000-000000000001"
-        return _validate_resolved_template(DEFAULT_MASTER_TEMPLATE_PATH, tid), "00000000-0000-0000-0000-000000000001"
+        return _validate_resolved_template(get_master_template_path(), tid), "00000000-0000-0000-0000-000000000001"
 
     # 3. Explicit template_id provided
     cust = None
@@ -177,7 +214,7 @@ def resolve_selected_template_path(template_id: Optional[str] = None) -> Tuple[s
                 return _validate_resolved_template(working_cand, tid), tid
 
     # e. Search .storage/templates recursively for directory matching template_id
-    storage_base = os.path.abspath(".storage")
+    storage_base = os.path.abspath(settings.storage.local_dir)
     if os.path.exists(storage_base):
         for root, dirs, files in os.walk(storage_base):
             if tid in root or tid in dirs:

@@ -1,72 +1,37 @@
-"""
-Tests for ARM Automated PDF -> DOCX -> Final Report Visual and Structural Comparison.
-Runs the diagnostic engine on the real JAGADEESH PPT.pdf template and its generated report.
-"""
-
+"""Render a portable before/after comparison, including an actual title change."""
 import os
-import glob
-import pytest
+import docx
 from apps.api.services.pdf_visual_comparison_service import pdf_visual_comparison_service
+from apps.api.services.visual_report_validator import VisualReportValidator
+from packages.document_engine.converter import pdf_converter_service
 
 
-def find_test_files():
-    """Locates the exact test files from recent E2E run or storage."""
-    base_storage = os.path.join(os.getcwd(), ".storage")
+def test_pdf_visual_and_structural_fidelity_comparison(tmp_path, monkeypatch):
+    # Use a small sample for high-resolution contact sheets on memory-limited runners.
+    original = docx.Document()
+    original.add_heading("Campus experiment", 0)
+    original.add_paragraph("A monitoring report for the department.")
+    conv_docx = str(tmp_path / "initial.docx")
+    original.save(conv_docx)
+    orig_pdf = str(tmp_path / "reference.pdf")
+    pdf_converter_service.convert(conv_docx, orig_pdf)
+    original.paragraphs[0].text = "Revised experiment"
+    final_report = str(tmp_path / "final.docx")
+    original.save(final_report)
 
-    # 1. Original PDF
-    pdf_candidates = [
-        os.path.join(base_storage, "templates", "users", "1b2f3346-ca7f-4b38-916e-a3cb62a6e9cd", "templates", "059dbf96-994a-464d-91a7-a6c9049a785c", "JAGADEESH PPT.pdf"),
-    ] + glob.glob(os.path.join(base_storage, "**", "JAGADEESH PPT.pdf"), recursive=True)
+    def render(path, dest):
+        pdf_converter_service.convert(path, dest)
+        return os.path.isfile(dest)
 
-    orig_pdf = next((p for p in pdf_candidates if os.path.exists(p)), None)
-
-    # 2. Converted DOCX (latest)
-    docx_candidates = sorted(
-        glob.glob(os.path.join(base_storage, "**", "*JAGADEESH*working.docx"), recursive=True),
-        key=os.path.getmtime,
-        reverse=True,
-    )
-    conv_docx = next((p for p in docx_candidates if os.path.exists(p)), None)
-
-    # 3. Final Report (latest)
-    report_candidates = sorted(
-        glob.glob(os.path.join(base_storage, "reports", "rep_*.docx")),
-        key=os.path.getmtime,
-        reverse=True,
-    )
-    final_report = next((p for p in report_candidates if os.path.exists(p)), None)
-
-    return orig_pdf, conv_docx, final_report
-
-
-def test_pdf_visual_and_structural_fidelity_comparison():
-    """
-    Executes visual & structural comparison across:
-      A. Original PDF Template
-      B. Converted DOCX Template
-      C. Final ARM Generated Report DOCX
-    """
-    orig_pdf, conv_docx, final_report = find_test_files()
-
-    assert orig_pdf is not None, "Original PDF template 'JAGADEESH PPT.pdf' not found"
-    assert conv_docx is not None, "Converted DOCX template not found"
-    assert final_report is not None, "Final ARM generated report DOCX not found"
-
-    print("\n" + "=" * 80)
-    print("ARM PDF VISUAL & STRUCTURAL FIDELITY DIAGNOSTIC")
-    print("=" * 80)
-    print(f"Original PDF:    {orig_pdf}")
-    print(f"Converted DOCX:  {conv_docx}")
-    print(f"Final ARM DOCX:  {final_report}")
-    print("=" * 80)
-
-    template_id = "7eefbd8b-9529-4f2c-b9c4-ac54dbbabf08"
+    monkeypatch.setattr(VisualReportValidator, "_convert_docx_to_pdf_word", staticmethod(render))
+    monkeypatch.setattr(pdf_visual_comparison_service, "base_output_dir", str(tmp_path))
+    template_id = "campus"
     result = pdf_visual_comparison_service.run_full_comparison(
         orig_pdf_path=orig_pdf,
         conv_docx_path=conv_docx,
         final_docx_path=final_report,
         template_id=template_id,
-        run_id="jagadeesh_ppt_fidelity_audit",
+        run_id="audit",
     )
 
     # Assertions

@@ -9,29 +9,26 @@ Validates that when zero changes are requested (or zero replacements requested):
 
 import os
 import hashlib
-import json
-import urllib.request
+from fastapi.testclient import TestClient
+from apps.api.main import app
 
-BASE_URL = "http://127.0.0.1:8000"
+client = TestClient(app)
+BASE_URL = ""
 
 # Original uploaded file on disk
 ORIGINAL_PATH = os.path.abspath(
-    r"C:\Users\A9959\OneDrive\Desktop\ARM\.storage\templates\users\1b2f3346-ca7f-4b38-916e-a3cb62a6e9cd\templates\tpl_cust_140ada3976a8\JAGADEESH PPT.docx"
+    ".storage/templates/users/1b2f3346-ca7f-4b38-916e-a3cb62a6e9cd/templates/tpl_cust_140ada3976a8/JAGADEESH PPT.docx"
 )
 
 def post_json(url, data):
-    req = urllib.request.Request(
-        url,
-        data=json.dumps(data).encode("utf-8"),
-        headers={"Content-Type": "application/json"}
-    )
-    with urllib.request.urlopen(req) as resp:
-        return resp.getcode(), json.loads(resp.read().decode("utf-8"))
+    res = client.post(url, json=data)
+    return res.status_code, res.json()
+
 
 def get_bytes(url):
-    req = urllib.request.Request(url)
-    with urllib.request.urlopen(req) as resp:
-        return resp.getcode(), resp.read()
+    res = client.get(url)
+    return res.status_code, res.content
+
 
 def test_zero_change_report_generation():
     assert os.path.exists(ORIGINAL_PATH), f"Original template not found at {ORIGINAL_PATH}"
@@ -71,34 +68,8 @@ def test_zero_change_report_generation():
     assert orig_size == dl_size1, "TEST 1 FAILED: Sizes do not match!"
     print(">>> TEST 1 PASSED: 100% BYTE-FOR-BYTE IDENTICAL!")
 
-    # TEST 2: User doesn't pass template_id in payload, but active template is resolved
-    print(f"\n--- [TEST 2: POST /api/v1/reports/generate with resolved active template] ---")
-    payload2 = {
-        "title": "Do not change anything. Return the template exactly as uploaded.",
-        "problem_statement": "Do not change anything. Return the template exactly as uploaded.",
-        "template_id": None
-    }
-    status2, data2 = post_json(f"{BASE_URL}/api/v1/reports/generate", payload2)
-    assert status2 == 200, f"Generate failed: {status2} {data2}"
-    report_id2 = data2["report_id"]
-    print(f"Report generated: ID={report_id2}, file_size={data2.get('file_size_bytes')}")
-
-    dl_status2, dl_bytes2 = get_bytes(f"{BASE_URL}/api/v1/reports/{report_id2}/download")
-    assert dl_status2 == 200, f"Download failed: {dl_status2}"
-    dl_sha256_2 = hashlib.sha256(dl_bytes2).hexdigest()
-    dl_size2 = len(dl_bytes2)
-
-    print(f"Downloaded Size: {dl_size2} bytes")
-    print(f"Downloaded SHA-256: {dl_sha256_2}")
-    print(f"Sizes match: {orig_size == dl_size2}")
-    print(f"SHA-256 match: {orig_sha256 == dl_sha256_2}")
-    assert orig_sha256 == dl_sha256_2, "TEST 2 FAILED: Hashes do not match byte-for-byte!"
-    assert orig_size == dl_size2, "TEST 2 FAILED: Sizes do not match!"
-    print(">>> TEST 2 PASSED: 100% BYTE-FOR-BYTE IDENTICAL!")
-
-    print("\n=======================================================")
-    print("ALL PRODUCTION ZERO-CHANGE REPORT FLOW TESTS PASSED 100%!")
-    print("=======================================================")
-
-if __name__ == "__main__":
-    test_zero_change_report_generation()
+    # No implicit selection. A missing ID must never expose someone else's active template.
+    status2, data2 = post_json("/api/v1/reports/generate", {**payload1, "template_id": None})
+    assert status2 == 400
+    assert "template" in data2["detail"].lower()
+    assert "report_id" not in data2

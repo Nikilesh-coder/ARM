@@ -361,6 +361,7 @@ def test_pdf_analysis_and_replacement_api_endpoints(temp_pdf_dir):
     res_exec = client.post(
         "/api/v1/replacement/execute",
         json={
+            "template_id": "master",
             "project_data": {
                 "title": "Smart Grid Power Telemetry",
                 "student_name": "Kasireddy Charishma",

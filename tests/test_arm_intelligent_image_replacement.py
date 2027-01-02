@@ -32,6 +32,9 @@ JAGADEESH_TPL = os.path.abspath(
 )
 
 
+pytestmark = pytest.mark.usefixtures("image_server")
+
+
 def test_1_analyze_and_classify_embedded_images():
     """
     TEST 1:
@@ -44,12 +47,12 @@ def test_1_analyze_and_classify_embedded_images():
 
     # Check cover visual
     cover_img = electrify_images[0]
-    assert cover_img["filename"] == "image1.jpeg"
+    assert cover_img["filename"] == "image1.jpg"
     assert cover_img["classification"] == "full_slide_screenshot"
     assert cover_img["action"] == "replace"
 
     # Check cards
-    card_img = next(im for im in electrify_images if im["filename"] == "image3.jpeg")
+    card_img = next(im for im in electrify_images if im["filename"] == "image3.jpg")
     assert card_img["aspect_ratio"] >= 1.9, f"Expected ~2.0 aspect ratio, got {card_img['aspect_ratio']}"
     assert card_img["classification"] == "topic_specific"
     assert card_img["action"] == "replace"
@@ -148,14 +151,14 @@ def test_3_end_to_end_image_replacement_pipeline():
         media_names = [n for n in z_out.namelist() if "media/" in n]
         assert len(media_names) >= 30
 
-        # Check cover image (image1.jpeg) in output DOCX is updated and non-empty
-        img1_data = z_out.read("word/media/image1.jpeg")
+        # Check cover image (image1.jpg) in output DOCX is updated and non-empty
+        img1_data = z_out.read("word/media/image1.jpg")
         assert len(img1_data) > 10000
         with Image.open(io.BytesIO(img1_data)) as im:
             assert im.size[0] > 1000
 
-        # Check card image (image3.jpeg) in output DOCX is updated
-        img3_data = z_out.read("word/media/image3.jpeg")
+        # Check card image (image3.jpg) in output DOCX is updated
+        img3_data = z_out.read("word/media/image3.jpg")
         assert len(img3_data) > 10000
         with Image.open(io.BytesIO(img3_data)) as im:
             assert im.size[0] > 1000

@@ -30,6 +30,9 @@ MASTER_TPL = os.path.abspath(
 )
 
 
+pytestmark = pytest.mark.usefixtures("image_server")
+
+
 def test_case_1_exact_first_page_title_replacement():
     """
     TEST 1:
@@ -413,7 +416,7 @@ def test_case_12_master_template_fit_and_page_audit():
     service = ReplacementEngineService()
     result = service.execute_replacement(
         project_id=project_id,
-        template_id=None,  # Master template
+        template_id="master",
         user_instructions="Synthesize comprehensive attendance management project report",
     )
 
@@ -449,4 +452,3 @@ if __name__ == "__main__":
     print("\n==============================================")
     print("ALL 12 TEST CASES PASSED WITH 100% SUCCESS!")
     print("==============================================")
-

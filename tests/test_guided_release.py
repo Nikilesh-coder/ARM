@@ -95,7 +95,8 @@ def test_guided_schema_and_evidence(production, monkeypatch):
         assert fields["objectives"]["type"] == "ARRAY"
         generated = {name: ["Collect rainwater."] if spec["type"] == "ARRAY" else "Proposed gauge."
                      for name, spec in fields.items()}
-        generated.update(results="Fabricated result", references=["Made up citation"])
+        generated.update(results="Fabricated result", references=["Made up citation"],
+                         conclusion="The project successfully demonstrated accuracy. Repeat the trial outdoors.")
         return httpx.Response(200, json={"candidates": [{"content": {"parts": [
             {"thought": True, "text": "ignore"}, {"text": json.dumps(generated)}]}}]})
 
@@ -104,6 +105,8 @@ def test_guided_schema_and_evidence(production, monkeypatch):
     assert result["model_used"] == agent.default_model
     assert "Proposed gauge." in str(result)
     assert "Fabricated" not in str(result) and "Made up" not in str(result)
+    assert "successfully demonstrated" not in str(result)
+    assert "Repeat the trial outdoors." in str(result)
     assert "Add your own results" in str(result)
     assert client.post("/api/v1/reports/guided", json={**brief, "title": "  "}).status_code == 422
 
@@ -115,3 +118,42 @@ def test_unmapped_slides_never_invent_sources_or_measurements(domain):
         cue = semantic_slide_mapper.get_matter_replacement("Sample", heading, "Campus study", domain)
         assert cue.startswith("[") and cue.endswith("]")
         assert "%" not in cue
+
+
+def test_offline_local_model_never_sends_cloud_requests(production, monkeypatch):
+    sign_in("student")
+    monkeypatch.setattr(agent, "provider", "ollama")
+    calls = []
+
+    def unavailable(self, url, **kwargs):
+        calls.append(url)
+        raise httpx.ConnectError("unavailable")
+
+    monkeypatch.setattr(httpx.Client, "post", unavailable)
+    response = client.request("POST", "/api/v1/reports/guided", json=brief)
+    assert response.status_code == 200
+    assert calls == ["http://127.0.0.1:11434/api/chat"]
+    assert response.json()["model_used"] == "arm_deterministic_synthesizer"
+    assert "starter outline" in response.json()["warnings"][0]
+
+
+def test_missing_template_is_a_client_error():
+    response = client.post("/api/v1/replacement/execute", json={"project_data": {"title": "A project"}})
+    assert response.status_code == 400
+    assert "template" in response.json()["detail"].lower()
+
+
+def test_template_list_and_details_respect_cached_ownership(production, monkeypatch):
+    from apps.api.routers.templates import _TEMPLATES_DB
+    from apps.api.services.custom_template_service import _CUSTOM_TEMPLATES_STORE
+
+    sign_in("student-a")
+    for store, key in [(_TEMPLATES_DB, "memory-only"), (_CUSTOM_TEMPLATES_STORE, "cached-user")]:
+        monkeypatch.setitem(store, key, {"id": key, "owner_id": "student-b", "name": "Private template"})
+        response = client.get(f"/api/v1/templates/{key}/details")
+        assert response.status_code == 403
+    response = client.get("/api/v1/templates")
+    assert response.status_code == 200
+    ids = {row["id"] for row in response.json()}
+    assert "00000000-0000-0000-0000-000000000001" in ids
+    assert not ids.intersection({"memory-only", "cached-user", "tpl_preset_ieee_seminar"})

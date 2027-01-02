@@ -271,6 +271,9 @@ class VisualReportValidator:
         Invokes Microsoft Word via PowerShell COM to convert DOCX to PDF on Windows,
         or uses headless LibreOffice if available on Linux, or marks check unavailable.
         """
+        # Headless deployments use the OOXML audit. Never start desktop Office implicitly.
+        if os.getenv("ARM_RENDER_VISUAL_PDF", "").lower() not in {"true", "1"}:
+            return False
         abs_docx = os.path.abspath(docx_path)
         abs_pdf = os.path.abspath(pdf_path)
 

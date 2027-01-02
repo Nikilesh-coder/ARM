@@ -2,13 +2,11 @@ import os
 import uuid
 import psycopg2
 from psycopg2.extras import RealDictCursor
-from dotenv import load_dotenv
+import pytest
 
-load_dotenv()
+from isolated_postgres import DB_URL
 
-DB_URL = os.environ.get("DATABASE_URL")
-if not DB_URL:
-    raise ValueError("DATABASE_URL is not set")
+pytestmark = pytest.mark.usefixtures("migrated_database")
 
 def test_database_foundation():
     conn = psycopg2.connect(DB_URL)

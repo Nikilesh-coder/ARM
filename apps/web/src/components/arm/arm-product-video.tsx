@@ -324,11 +324,11 @@ export function ArmProductVideo() {
     }
   }, [activeSceneIndex, isPlaying, isMuted]);
 
-  const toggleMute = () => {
+  const toggleMute = React.useCallback(() => {
     const nextMuted = !isMuted;
     setIsMuted(nextMuted);
     soundSynth.setMuted(nextMuted);
-  };
+  }, [isMuted]);
 
   // Keyboard navigation
   useEffect(() => {
@@ -352,7 +352,7 @@ export function ArmProductVideo() {
     };
     window.addEventListener("keydown", handleKeyDown);
     return () => window.removeEventListener("keydown", handleKeyDown);
-  }, [isMuted]);
+  }, [toggleMute]);
 
   const handleMouseMove = () => {
     setShowControls(true);

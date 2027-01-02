@@ -149,6 +149,8 @@ def execute_replacement(
             provider=payload.provider,
         )
         return result
+    except HTTPException:
+        raise
     except Exception as e:
         logger.error(f"Error executing replacement pipeline: {e}")
         raise HTTPException(
@@ -198,7 +200,7 @@ def download_report_file(
     if not res.get("found"):
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
-            detail=f"Requested {fmt.upper()} file does not exist on disk for job ID '{job_id}'."
+            detail=f"Requested {fmt.upper()} file not found for job ID '{job_id}'."
         )
 
     file_path = res["file_path"]

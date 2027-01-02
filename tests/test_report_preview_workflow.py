@@ -62,6 +62,7 @@ def completed_replacement_job(sample_test_image):
         },
     }
     job = replacement_engine_service.execute_replacement(
+        template_id="master",
         project_data=payload["project_data"],
         custom_content=payload["custom_content"],
         custom_assets=payload["custom_assets"],

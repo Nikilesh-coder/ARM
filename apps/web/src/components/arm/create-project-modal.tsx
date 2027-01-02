@@ -71,80 +71,38 @@ export function CreateProjectModal({
       if (storedDept) setDepartment(storedDept);
     }
 
-    if (initialTopic && !description) {
-      setDescription(initialTopic);
-    }
+    if (initialTopic) setDescription(previous => previous || initialTopic);
 
-    loadTemplates();
-  }, [isOpen, initialTopic]);
-
-  const loadTemplates = async () => {
+    setErrorMsg(null);
+    let cancelled = false;
     setIsLoadingTemplates(true);
-    try {
-      const list = await apiClient.getTemplates();
-      if (list && list.length > 0) {
-        setTemplates(list);
-        if (!selectedTemplateId) {
-          let storedTid = typeof window !== "undefined" ? localStorage.getItem("arm_selected_template_id") : null;
-          if (storedTid === "0484aecb-dbc1-4671-a388-0f820124ca0e") {
-            if (typeof window !== "undefined") localStorage.removeItem("arm_selected_template_id");
-            storedTid = null;
-          }
-          if (storedTid && list.some((t) => t.id === storedTid)) {
-            setSelectedTemplateId(storedTid);
-          } else {
-            const master = list.find((t) => t.is_master || t.id === "00000000-0000-0000-0000-000000000001");
-            setSelectedTemplateId(master ? master.id : list[0].id);
-          }
-        }
-      } else {
-        // Fallback standard presets
-        const defaultPresets: TemplateDTO[] = [
-          {
-            id: "00000000-0000-0000-0000-000000000001",
-            name: "Standard College Academic Report Master Template (.docx)",
-            file_type: "docx",
-            is_institution_preset: true,
-            is_master: true,
-          },
-          {
-            id: "tpl_preset_capstone",
-            name: "Standard University Capstone Report Template (.docx)",
-            file_type: "docx",
-            is_institution_preset: true,
-          },
-          {
-            id: "tpl_preset_community_service",
-            name: "Community Service Project Presentation & Report (.pdf/.docx)",
-            file_type: "docx",
-            is_institution_preset: true,
-          },
-          {
-            id: "tpl_preset_ieee_seminar",
-            name: "IEEE Double-Column Seminar & Survey Specification (.docx)",
-            file_type: "docx",
-            is_institution_preset: true,
-          },
-        ];
-        setTemplates(defaultPresets);
-        setSelectedTemplateId(defaultPresets[0].id);
-      }
-    } catch {
-      // Graceful fallback for offline mode
-      const defaultPresets: TemplateDTO[] = [
-        {
-          id: "tpl_preset_capstone",
-          name: "Standard University Capstone Report Template (.docx)",
-          file_type: "docx",
-          is_institution_preset: true,
-        },
-      ];
-      setTemplates(defaultPresets);
-      setSelectedTemplateId(defaultPresets[0].id);
-    } finally {
-      setIsLoadingTemplates(false);
-    }
-  };
+    const master: TemplateDTO = {
+      id: "00000000-0000-0000-0000-000000000001",
+      name: "Standard College Academic Master Template (.docx)",
+      file_type: "docx",
+      is_institution_preset: true,
+      is_master: true,
+    };
+    apiClient.getTemplates().then(list => {
+      if (cancelled) return;
+      const available = list.length ? list : [master];
+      const saved = localStorage.getItem("arm_selected_template_id");
+      setTemplates(available);
+      setSelectedTemplateId(current =>
+        available.find(t => t.id === current)?.id ??
+        available.find(t => t.id === saved)?.id ??
+        available.find(t => t.is_master)?.id ?? available[0].id
+      );
+    }).catch(() => {
+      if (cancelled) return;
+      setTemplates([master]);
+      setSelectedTemplateId(master.id);
+      setErrorMsg("Your saved templates could not be loaded. You can use the standard Word template or reopen this form to retry.");
+    }).finally(() => {
+      if (!cancelled) setIsLoadingTemplates(false);
+    });
+    return () => { cancelled = true; };
+  }, [isOpen, initialTopic]);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -219,29 +177,8 @@ export function CreateProjectModal({
         setErrorMsg(null);
         setSuccessMsg(null);
       }, 700);
-    } catch (err: any) {
-      // Local fallback if backend network error in demo
-      const fallbackProject: ProjectDTO = {
-        id: "proj_" + Math.random().toString(36).substring(2, 8),
-        title: cleanTitle,
-        project_name: cleanTitle,
-        description: cleanDesc,
-        instructions: instructions.trim(),
-        institution: institution.trim(),
-        department: department.trim(),
-        project_type: reportType,
-        report_type: reportType,
-        template_id: selectedTemplateId,
-        guide_name: guideName.trim(),
-        academic_year: academicYear.trim(),
-        status: "draft",
-        created_at: new Date().toISOString(),
-      };
-      setSuccessMsg(`Project "${cleanTitle}" initialized.`);
-      setTimeout(() => {
-        onProjectCreated(fallbackProject);
-        onClose();
-      }, 600);
+    } catch {
+      setErrorMsg("ARM could not save your project. Check your connection and sign-in, then try again.");
     } finally {
       setIsSubmitting(false);
     }
@@ -496,7 +433,7 @@ export function CreateProjectModal({
               variant="primary"
               size="sm"
               isLoading={isSubmitting}
-              disabled={isSubmitting}
+              disabled={isSubmitting || isLoadingTemplates}
               className="bg-blue-600 hover:bg-blue-700 text-white text-xs font-semibold px-4"
             >
               {isSubmitting ? (

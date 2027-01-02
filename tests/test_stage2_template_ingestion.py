@@ -107,19 +107,9 @@ class TestStage2TemplateIngestion:
 
         files = {"file": ("institutional_guideline.pdf", pdf_stream, "application/pdf")}
         res = client.post(f"/api/v1/projects/{self.project_a_id}/templates/upload", files=files)
-        assert res.status_code == 200
-        data = res.json()
-
-        assert data["name"] == "institutional_guideline.pdf"
-        assert data["file_type"] == "pdf"
-        assert data["status"] == "uploaded"
-        assert data["analysis_status"] == "pending"
-        assert data["original_file_path"].endswith("/original.pdf")
-
-        # Verify raw bytes in private storage
-        storage = get_storage_provider()
-        stored_bytes = storage.download_file(settings.storage.bucket_templates, data["original_file_path"])
-        assert stored_bytes == raw_bytes, "Original PDF bytes were modified during ingestion!"
+        assert res.status_code == 400
+        assert "Only DOCX" in res.json()["detail"]
+        assert "template_id" not in res.json()
 
     def test_file_validation_unsupported_extension(self):
         """Reject files with unsupported extensions (e.g. .txt, .jpg)."""
@@ -128,7 +118,7 @@ class TestStage2TemplateIngestion:
         files = {"file": ("guidelines.txt", fake_stream, "text/plain")}
         res = client.post(f"/api/v1/projects/{self.project_a_id}/templates/upload", files=files)
         assert res.status_code == 400
-        assert "Unsupported file type" in res.json()["detail"]
+        assert "Only DOCX" in res.json()["detail"]
 
     def test_file_validation_empty_file(self):
         """Reject 0-byte empty files."""
@@ -165,7 +155,7 @@ class TestStage2TemplateIngestion:
         files = {"file": ("broken.pdf", io.BytesIO(corrupted_pdf_bytes), "application/pdf")}
         res = client.post(f"/api/v1/projects/{self.project_a_id}/templates/upload", files=files)
         assert res.status_code == 400
-        assert "could not read" in res.json()["detail"].lower()
+        assert "only docx" in res.json()["detail"].lower()
 
     def test_authorization_and_idor_protection(self):
         """Ensure User B cannot upload to, read, delete, or trigger analysis on User A's project template."""

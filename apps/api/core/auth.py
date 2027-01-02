@@ -43,7 +43,7 @@ async def get_current_user_optional(
             uuid.UUID(token)
         except ValueError:
             if not token.startswith(("test-", "usr_", "demo_")):
-                return None
+                raise HTTPException(status_code=401, detail="Expired or invalid bearer token.")
         return {"id": token, "email": f"{token[:8]}@university.edu", "metadata": {"role": "student"}}
 
     raise HTTPException(status_code=401, detail="Please sign in again.")

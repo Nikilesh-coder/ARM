@@ -1,115 +1,50 @@
-"""
-ARM Supabase Authentication & Rate Limit Robustness Test Suite
-==============================================================
-Validates:
-1. Email + password login works without triggering email sends.
-2. Multiple consecutive logins succeed without encountering rate limits.
-3. Duplicate signup prevention and user status inspection.
-4. Email verification requirements and flow integrity.
-5. Password recovery handling and rate-limit diagnostics.
-"""
+"""Exercise ARM's real Supabase authentication boundary without touching live accounts."""
+from types import SimpleNamespace
+from unittest.mock import Mock
 
-import os
 import pytest
-import requests
-from dotenv import load_dotenv
 from fastapi.testclient import TestClient
-
-load_dotenv(".env")
-SUPABASE_URL = os.getenv("SUPABASE_URL")
-ANON_KEY = os.getenv("SUPABASE_ANON_KEY")
-SERVICE_KEY = os.getenv("SUPABASE_SERVICE_ROLE_KEY")
-
 from apps.api.main import app
+from apps.api.core.config import settings
 from apps.api.core.database import db_manager
 
+client = TestClient(app)
 
-class TestSupabaseAuthFlow:
-    @classmethod
-    def setup_class(cls):
-        cls.client = TestClient(app)
-        cls.supabase_client = db_manager.client
-        assert cls.supabase_client is not None, "Supabase client must be initialized"
 
-    def test_01_user_status_inspection_endpoint(self):
-        """Verifies status check endpoint runs without sending emails."""
-        # Check known confirmed user
-        res = self.client.get("/api/v1/auth/user-status?email=student@university.edu")
-        assert res.status_code == 200
-        data = res.json()
-        assert data["exists"] is True
-        assert data["email_confirmed"] is True
+@pytest.fixture
+def provider(monkeypatch):
+    auth = Mock()
+    auth.get_user.return_value = SimpleNamespace(user=SimpleNamespace(
+        id="00000000-0000-4000-8000-000000000011", email="a@example.invalid", user_metadata={}))
+    monkeypatch.setattr(settings, "environment", "production")
+    monkeypatch.setattr(db_manager, "_supabase_client", SimpleNamespace(auth=auth))
+    return auth
 
-        # Check nonexistent user
-        res_none = self.client.get("/api/v1/auth/user-status?email=totally_random_ghost_scholar@university.edu")
-        assert res_none.status_code == 200
-        assert res_none.json()["exists"] is False
 
-    def test_02_repeated_password_login_no_rate_limit(self):
-        """
-        Confirms email+password login strictly uses the password grant and
-        does not invoke mailers, allowing many rapid logins without 429 errors.
-        """
-        temp_email = "auth_speed_test_scholar_1@university.edu"
-        temp_pwd = "StrongPassword999!"
+def test_no_account_enumeration(provider):
+    for email in ("a@example.invalid", "missing@example.invalid"):
+        assert client.get("/api/v1/auth/user-status", params={"email": email}).status_code == 404
+    assert not provider.mock_calls
 
-        # Ensure user exists and is confirmed
-        existing_users = self.supabase_client.auth.admin.list_users()
-        for u in existing_users:
-            if u.email == temp_email:
-                self.supabase_client.auth.admin.delete_user(u.id)
 
-        user = self.supabase_client.auth.admin.create_user({
-            "email": temp_email,
-            "password": temp_pwd,
-            "email_confirm": True
-        })
-        user_id = user.user.id
+def test_repeated_authenticated_access_does_not_send_mail(provider):
+    for _ in range(3):
+        response = client.get("/api/v1/projects", headers={"Authorization": "Bearer test-session"})
+        assert response.status_code == 200
+    assert provider.get_user.call_count == 3
+    assert all(call[0] == "get_user" for call in provider.mock_calls)
 
-        try:
-            # Execute 10 consecutive rapid logins
-            success_count = 0
-            for _ in range(10):
-                r = requests.post(
-                    f"{SUPABASE_URL}/auth/v1/token?grant_type=password",
-                    headers={"apikey": ANON_KEY, "Content-Type": "application/json"},
-                    json={"email": temp_email, "password": temp_pwd}
-                )
-                if r.status_code == 200 and "access_token" in r.json():
-                    success_count += 1
 
-            assert success_count == 10, f"Expected 10/10 logins to succeed, got {success_count}"
-        finally:
-            self.supabase_client.auth.admin.delete_user(user_id)
+def test_signup_cannot_be_triggered_by_anonymous_workspace_request(provider):
+    assert client.get("/api/v1/projects").status_code == 401
+    assert client.post("/api/v1/auth/signup", json={"email": "a@example.invalid"}).status_code == 404
+    assert not provider.mock_calls
 
-    def test_03_duplicate_signup_inspection_prevents_re_sending(self):
-        """
-        Verifies that querying user-status detects existing accounts
-        so the frontend can alert the user before triggering duplicate mail calls.
-        """
-        res = self.client.get("/api/v1/auth/user-status?email=student@university.edu")
-        assert res.status_code == 200
-        data = res.json()
-        assert data["exists"] is True
-        assert data["email_confirmed"] is True
 
-    def test_04_recovery_rate_limit_detection(self):
-        """
-        Verifies that Supabase's email rate limit (over_email_send_rate_limit)
-        is properly detected when multiple recovery calls are made in seconds.
-        """
-        # Call recovery endpoint directly
-        r1 = requests.post(
-            f"{SUPABASE_URL}/auth/v1/recover",
-            headers={"apikey": ANON_KEY, "Content-Type": "application/json"},
-            json={"email": "student@university.edu"}
-        )
-        # Immediate second call should receive rate limit 429
-        r2 = requests.post(
-            f"{SUPABASE_URL}/auth/v1/recover",
-            headers={"apikey": ANON_KEY, "Content-Type": "application/json"},
-            json={"email": "student@university.edu"}
-        )
-        assert r2.status_code == 429
-        body = r2.json()
-        assert body.get("error_code") == "over_email_send_rate_limit" or "rate limit" in body.get("msg", "").lower()
+def test_provider_rate_limit_fails_closed_without_retries_or_recovery_email(provider):
+    provider.get_user.side_effect = RuntimeError("429 over_email_send_rate_limit")
+    response = client.get("/api/v1/projects", headers={"Authorization": "Bearer revoked"})
+    assert response.status_code == 401
+    assert "over_email" not in response.text
+    provider.get_user.assert_called_once_with("revoked")
+    provider.reset_password_email.assert_not_called()

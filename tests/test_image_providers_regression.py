@@ -115,6 +115,7 @@ def test_2_supernova_429_falls_back_to_cloudflare(tmp_path):
     with patch.object(XKiroImageProvider, "is_configured", return_value=True), \
          patch.object(XKiroImageProvider, "generate_image", side_effect=mock_supernova_fail), \
          patch.object(CloudflareImageProvider, "is_configured", return_value=True), \
+         patch.object(CloudflareImageProvider, "is_available", return_value=True), \
          patch.object(CloudflareImageProvider, "generate_image", return_value=cf_res):
         res = mgr.generate_image(req)
 
@@ -151,6 +152,7 @@ def test_3_supernova_failure_falls_to_next_provider(tmp_path):
     with patch.object(XKiroImageProvider, "is_configured", return_value=True), \
          patch.object(XKiroImageProvider, "generate_image", side_effect=Exception("Connection timeout")), \
          patch.object(CloudflareImageProvider, "is_configured", return_value=True), \
+         patch.object(CloudflareImageProvider, "is_available", return_value=True), \
          patch.object(CloudflareImageProvider, "generate_image", return_value=cf_res):
         res = mgr.generate_image(req)
 
@@ -183,6 +185,7 @@ def test_4_cloudflare_429_falls_back_to_hf_or_together(tmp_path):
 
     with patch.object(XKiroImageProvider, "is_configured", return_value=False), \
          patch.object(CloudflareImageProvider, "is_configured", return_value=True), \
+         patch.object(CloudflareImageProvider, "is_available", return_value=True), \
          patch.object(CloudflareImageProvider, "generate_image", return_value=None), \
          patch.object(HFImageProvider, "is_configured", return_value=False), \
          patch.object(TogetherImageProvider, "is_configured", return_value=True), \
@@ -212,6 +215,7 @@ def test_5_all_providers_fail_returns_diagnostic_details(tmp_path):
 
     with patch.object(XKiroImageProvider, "is_configured", return_value=True), \
          patch.object(CloudflareImageProvider, "is_configured", return_value=True), \
+         patch.object(CloudflareImageProvider, "is_available", return_value=True), \
          patch.object(HFImageProvider, "is_configured", return_value=True), \
          patch.object(TogetherImageProvider, "is_configured", return_value=False):
         res = mgr.generate_image(req)
@@ -389,6 +393,7 @@ def test_11_invalid_image_corrupt_or_tiny_rejected(tmp_path):
     with patch.object(XKiroImageProvider, "is_configured", return_value=True), \
          patch.object(XKiroImageProvider, "generate_image", return_value=tiny_res), \
          patch.object(CloudflareImageProvider, "is_configured", return_value=True), \
+         patch.object(CloudflareImageProvider, "is_available", return_value=True), \
          patch.object(CloudflareImageProvider, "generate_image", return_value=cf_res):
         res = mgr.generate_image(req)
 

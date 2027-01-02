@@ -233,3 +233,9 @@ def test_f_priority_hierarchy_cache_worker_rtx_hf_together(tmp_path):
         assert res.source == "cloudflare"
         mock_rtx.assert_not_called()
         mock_hf.assert_not_called()
+
+
+@pytest.fixture(autouse=True)
+def worker_credentials(monkeypatch):
+    monkeypatch.setenv("CLOUDFLARE_WORKER_API_KEY", "local-test-only")
+    monkeypatch.setenv("CLOUDFLARE_WORKER_URL", "https://worker.example.invalid")

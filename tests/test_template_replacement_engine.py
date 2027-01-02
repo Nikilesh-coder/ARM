@@ -122,6 +122,7 @@ def test_replacement_api_endpoints_e2e():
 
     # 2. Execute replacement
     payload = {
+        "template_id": "master",
         "project_data": {
             "title": "Smart Grid Power Distribution Telemetry",
             "student_name": "Kasireddy Charishma",
@@ -161,6 +162,5 @@ def test_replacement_api_endpoints_e2e():
 
     # 6. Download pdf endpoint
     res_dl_pdf = client.get(f"/api/v1/replacement/download/{job_id}?format=pdf")
-    assert res_dl_pdf.status_code == 200
-    assert len(res_dl_pdf.content) > 1000
-    assert "pdf" in res_dl_pdf.headers.get("content-type", "")
+    assert res_dl_pdf.status_code == 400
+    assert "DOCX" in res_dl_pdf.json()["detail"]

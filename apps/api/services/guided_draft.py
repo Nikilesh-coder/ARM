@@ -1,4 +1,5 @@
 """Create an editable, template-free draft with a preview of the same paragraphs."""
+import re
 from io import BytesIO
 from docx import Document
 from docx.shared import Inches, Pt, RGBColor
@@ -31,13 +32,26 @@ def create_guided_draft(req, report_id, user, base_url):
             context.append(f"{label}: {value}")
     # Send only the narrative to the provider. Cover details and bibliography
     # are assembled locally, outside the generative step.
-    fields = [TemplateFieldSpecDTO(**field) for field in CANONICAL_FIELDS
-              if field["field_name"] in SECTIONS and field["field_name"] not in
-              {"results", "references", "problem_statement", "technologies"}]
+    prompts = {
+        "introduction": "Explain the problem and its consequences using the supplied context.",
+        "objectives": "List specific intended outcomes, each beginning with an action verb.",
+        "methodology": "Propose a test protocol. Use future tense. Include edge cases and how to assess them.",
+        "implementation": "Describe proposed steps using future tense. Avoid claims of completed work.",
+        "limitations": "List potential constraints and identify what evidence is still needed.",
+        "conclusion": "Explain what remains unknown and what should be tested next. Never claim success.",
+    }
+    fields = []
+    for field in CANONICAL_FIELDS:
+        key = field["field_name"]
+        if key in prompts:
+            limits = ({"min_items": 2, "max_items": 4} if field["field_type"] == "list"
+                      else {"min_words": 35, "max_words": 150})
+            fields.append(TemplateFieldSpecDTO(**{**field, "page_or_section": prompts[key],
+                                                 "content_limits": limits}))
     result = ai_report_agent_service.generate_report_content(AIReportAgentInputDTO(
         project_title=title, project_description="\n".join(context),
         template_fields=fields,
-        user_instructions="Use the brief to propose concrete steps. Mark any untested ideas as proposals.",
+        user_instructions="Write a proposal. Use future or conditional tense for methods and implementation. Treat synthetic inputs as examples. Leave observations exclusively to the separate results section.",
     ))
     values = result.content.copy()
     values.update(problem_statement=brief, technologies=req.tech_stack or "[List tools and versions.]",
@@ -47,6 +61,26 @@ def create_guided_draft(req, report_id, user, base_url):
         values["implementation"] = req.proposed_solution
 
     warnings = list(result.validation.warnings)
+    # A brief describes planned work. Keep unsupported completion claims out of the Word file.
+    completion = re.compile(
+        r"\b(?:successfully|achieved|demonstrated|confirmed|proved|validated|"
+        r"(?:was|were|has been|have been) (?:built|developed|created|implemented|tested|deployed|recorded|designed))\b",
+        re.IGNORECASE,
+    )
+    for key in prompts:
+        value = values.get(key)
+        paragraphs = value if isinstance(value, list) else [value]
+        reviewed = []
+        for paragraph in paragraphs:
+            sentences = re.split(r"(?<=[.!?])\s+", str(paragraph or ""))
+            kept = [line for line in sentences if not completion.search(line)]
+            if len(kept) != len(sentences):
+                warnings.append(f"Review {SECTIONS[key].lower()}. A completion claim was removed pending evidence.")
+            if any(kept):
+                reviewed.append(" ".join(kept))
+        if value:
+            values[key] = (reviewed if isinstance(value, list) else " ".join(reviewed)) or f"[{prompts[key]}]"
+    warnings = list(dict.fromkeys(warnings))
     if not req.observations:
         warnings.append("Add your own results before submission.")
     if not req.sources:

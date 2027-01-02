@@ -300,10 +300,9 @@ def test_complete_e2e_arm_workflow():
     assert len(download_docx.content) > 1000
 
     download_pdf = client.get(f"/api/v1/replacement/jobs/{job_id}/download?format=pdf", headers=AUTH_HEADER_USER_A)
-    assert download_pdf.status_code == 200
-    assert download_pdf.headers["content-type"] == "application/pdf"
-    assert download_pdf.content.startswith(b"%PDF")  # PDF magic bytes
-    assert len(download_pdf.content) > 100
+    assert download_pdf.status_code == 400
+    assert "DOCX" in download_pdf.json()["detail"]
+
 
     # -------------------------------------------------------------------------
     # STEP 17: Optional Canva action is checked

@@ -26,9 +26,12 @@ JAGADEESH_TPL_ID = "0484aecb-dbc1-4671-a388-0f820124ca0e"
 ELECTRIFY_TPL_ID = "b6acbdd4-c09d-4346-9981-b9c3db1d36a1"
 
 
+pytestmark = pytest.mark.usefixtures("image_server")
+
+
 def test_custom_template_detection_includes_headings_and_toc():
     """Verify custom_template_service detects TOC items and slide headings without skips."""
-    jag_path = r".storage\templates\users\1b2f3346-ca7f-4b38-916e-a3cb62a6e9cd\templates\0484aecb-dbc1-4671-a388-0f820124ca0e\JAGADEESH PPT.docx"
+    jag_path = ".storage/templates/users/1b2f3346-ca7f-4b38-916e-a3cb62a6e9cd/templates/0484aecb-dbc1-4671-a388-0f820124ca0e/JAGADEESH PPT.docx"
     analysis = custom_template_service.analyze_template_docx(jag_path)
     fields = analysis.get("detected_text_fields", [])
 
@@ -71,10 +74,10 @@ def test_jagadeesh_ppt_content_replacement_e2e():
     assert "ELECTRIFY" not in p3.upper()
 
     p7 = doc.paragraphs[7].text.strip()
-    assert "KASIREDDY CHARISHMA" in p7  # student name preserved!
+    assert "Student Alex Example" in p7  # student name preserved!
 
     p17 = doc.paragraphs[17].text.strip()
-    assert "Dr.R.Sireesha" in p17  # guide name preserved!
+    assert "Guide Dr Example" in p17  # guide name preserved!
 
     # 2. Slide 2: Table of Contents item 4 synchronized
     p30 = doc.paragraphs[30].text.strip()

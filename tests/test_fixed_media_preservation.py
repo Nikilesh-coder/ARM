@@ -219,20 +219,9 @@ def test_7_docx_engine_e2e_replaces_and_preserves(sample_docx_with_media_dir, tm
     assert len(result.errors) == 0
 
 
-def test_8_production_template_finaldw_validates_cleanly(tmp_path):
-    """8. Run tests against the production template finaldw.docx, if available in the test environment."""
-    candidates = [
-        r"c:\Users\A9959\Downloads\finaldw.docx",
-        r".storage/templates/finaldw.docx",
-    ]
-    finaldw_path = None
-    for cand in candidates:
-        if os.path.exists(cand):
-            finaldw_path = cand
-            break
-
-    if not finaldw_path:
-        pytest.skip("finaldw.docx not present in local test environment")
+def test_8_media_template_validates_cleanly(tmp_path, sample_docx_with_media_dir):
+    """Both replacement engines must retain directory entries and fixed artwork."""
+    finaldw_path = sample_docx_with_media_dir
 
     # Run in DocxTemplateReplacementEngine
     out_docx1 = str(tmp_path / "finaldw_engine_out.docx")

@@ -14,8 +14,11 @@ from apps.api.services.intelligent_image_service import intelligent_image_servic
 from apps.api.services.visual_report_validator import visual_report_validator
 from apps.api.services.replacement_engine_service import replacement_engine_service
 
-JAGADEESH_TPL = r".storage\templates\users\1b2f3346-ca7f-4b38-916e-a3cb62a6e9cd\templates\0484aecb-dbc1-4671-a388-0f820124ca0e\JAGADEESH PPT.docx"
-ELECTRIFY_TPL = r".storage\templates\users\1b2f3346-ca7f-4b38-916e-a3cb62a6e9cd\templates\b6acbdd4-c09d-4346-9981-b9c3db1d36a1\Electrify Future Safe Electricity Schools (1).docx"
+JAGADEESH_TPL = ".storage/templates/users/1b2f3346-ca7f-4b38-916e-a3cb62a6e9cd/templates/0484aecb-dbc1-4671-a388-0f820124ca0e/JAGADEESH PPT.docx"
+ELECTRIFY_TPL = ".storage/templates/users/1b2f3346-ca7f-4b38-916e-a3cb62a6e9cd/templates/b6acbdd4-c09d-4346-9981-b9c3db1d36a1/Electrify Future Safe Electricity Schools (1).docx"
+
+
+pytestmark = pytest.mark.usefixtures("image_server")
 
 
 def test_classification_jagadeesh_ppt():
@@ -31,7 +34,7 @@ def test_classification_jagadeesh_ppt():
     assert len(replaced) == 2, f"Expected 2 replaced images, got {len(replaced)}"
 
     replaced_fnames = {im["filename"] for im in replaced}
-    assert replaced_fnames == {"image12.jpeg", "image14.jpeg"}, f"Unexpected replaced images: {replaced_fnames}"
+    assert replaced_fnames == {"image12.jpg", "image14.jpg"}, f"Unexpected replaced images: {replaced_fnames}"
 
     # Verify transparent border frame classification
     frame_imgs = [im for im in analyzed if im["filename"] in ("image3.png", "image4.png", "image7.png", "image9.png", "image11.png")]
@@ -41,7 +44,7 @@ def test_classification_jagadeesh_ppt():
         assert f["opaque_pct"] < 15.0
 
     # Verify logo badges
-    logos = [im for im in analyzed if im["filename"] in ("image1.png", "image2.jpeg", "image5.png", "image15.png")]
+    logos = [im for im in analyzed if im["filename"] in ("image1.png", "image2.jpg", "image5.png", "image15.png")]
     for l in logos:
         assert l["action"] == "fixed"
         assert l["classification"] == "college_logo"
@@ -63,7 +66,7 @@ def test_domain_aware_synthesis_irrigation(tmp_path):
         {
             "id": "img_12",
             "arm_image_field": "image_12",
-            "filename": "image12.jpeg",
+            "filename": "image12.jpg",
             "format": "JPEG",
             "aspect_ratio": 1.76,
             "classification": "topic_specific",
@@ -73,7 +76,7 @@ def test_domain_aware_synthesis_irrigation(tmp_path):
         {
             "id": "img_14",
             "arm_image_field": "image_14",
-            "filename": "image14.jpeg",
+            "filename": "image14.jpg",
             "format": "JPEG",
             "aspect_ratio": 0.78,
             "classification": "topic_specific",
@@ -90,10 +93,10 @@ def test_domain_aware_synthesis_irrigation(tmp_path):
         output_dir=out_dir,
     )
 
-    assert "image12.jpeg" in synth
-    assert "image14.jpeg" in synth
-    assert os.path.exists(synth["image12.jpeg"]["file_path"])
-    assert os.path.exists(synth["image14.jpeg"]["file_path"])
+    assert "image12.jpg" in synth
+    assert "image14.jpg" in synth
+    assert os.path.exists(synth["image12.jpg"]["file_path"])
+    assert os.path.exists(synth["image14.jpg"]["file_path"])
 
 
 def test_e2e_ai_irrigation_report_generation_and_validation(tmp_path):

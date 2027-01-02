@@ -548,6 +548,8 @@ def get_template_details(
     """Retrieves full template metadata including geometry, field mappings, image mappings, and status."""
     from apps.api.services.custom_template_service import custom_template_service
 
+    from apps.api.core.report_access import check_template_access
+    check_template_access(template_id, user)
     user_id = user["id"] if user else None
     try:
         template = custom_template_service.get_template(template_id, user_id=user_id)
@@ -631,13 +633,14 @@ def list_available_templates(
 
     templates_map: Dict[str, Any] = {}
 
-    # 1. Authoritative Master College Template
+    from apps.api.services.template_resolver import get_master_template_path
+    master_path = get_master_template_path()
     master_tpl = {
         "id": "00000000-0000-0000-0000-000000000001",
         "name": "Standard College Academic Master Template (.docx)",
         "original_file_path": ".storage/templates/master_college_template.docx",
         "file_type": "docx",
-        "file_size": 42100,
+        "file_size": os.path.getsize(master_path),
         "status": "ready",
         "is_locked": True,
         "is_institution_preset": True,
@@ -680,46 +683,13 @@ def list_available_templates(
         except Exception as e:
             logger.error(f"Error querying templates list: {e}")
 
-    # Fallback presets if list is minimal
-    fallback_presets = [
-        {
-            "id": "tpl_preset_capstone",
-            "name": "Standard University Capstone Report Template (.docx)",
-            "original_file_path": ".storage/templates/capstone_template.docx",
-            "file_type": "docx",
-            "file_size": 42100,
-            "status": "ready",
-            "is_locked": True,
-            "is_institution_preset": True,
-            "created_at": datetime.now(timezone.utc).isoformat(),
-        },
-        {
-            "id": "tpl_preset_community_service",
-            "name": "Community Service Project Presentation & Report (.pdf/.docx)",
-            "original_file_path": ".storage/templates/community_service_template.docx",
-            "file_type": "docx",
-            "file_size": 38900,
-            "status": "ready",
-            "is_locked": True,
-            "is_institution_preset": True,
-            "created_at": datetime.now(timezone.utc).isoformat(),
-        },
-        {
-            "id": "tpl_preset_ieee_seminar",
-            "name": "IEEE Double-Column Seminar & Survey Specification (.docx)",
-            "original_file_path": ".storage/templates/ieee_seminar_template.docx",
-            "file_type": "docx",
-            "file_size": 35400,
-            "status": "ready",
-            "is_locked": True,
-            "is_institution_preset": True,
-            "created_at": datetime.now(timezone.utc).isoformat(),
-        },
-    ]
-    for p in fallback_presets:
-        if p["id"] not in templates_map:
-            templates_map[p["id"]] = p
-
+    # Apply the ownership check after combining disk, memory and database records.
+    if user:
+        return [
+            record for record in templates_map.values()
+            if record.get("is_institution_preset") or
+            str(record.get("owner_id") or record.get("user_id")) == str(user["id"])
+        ]
     return list(templates_map.values())
 
 
